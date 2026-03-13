@@ -12,7 +12,7 @@ from pygame.locals import *
 from .config import *
 
 from .engine import *
-from random import uniform, randrange as randint, random
+from random import uniform, randrange as randint
 from random import choice
 
 SELECTED_RESOLUTION = get_game_resolution()
@@ -50,7 +50,7 @@ class Escalable(Entity):
                     e.do(MoveDelta(dx, dy, secs))
                 else:
                     e.set(x = e.x +dx, y = e.y+dy)
-        except:
+        except Exception:
             formatExceptionInfo()
 
     def ismoving(self):
@@ -294,7 +294,7 @@ class MetaObstacle(Escalable):
                     e.do(MoveDelta(dx, dy, secs))
                 else:
                     e.set(x = e.x +dx, y = e.y+dy)
-        except:
+        except Exception:
             formatExceptionInfo()
 
 class MetaLBottom(Escalable):
@@ -401,7 +401,9 @@ class Ground(Entity):
     image = os.path.join(LINUX_GAME_PATH, 'images','stages','default','ground.png')
     layer = "building"
 
-    def init(self, width = SELECTED_RESOLUTION[0], theme='default'):
+    def init(self, width=None, theme='default'):
+        if width is None:
+            width = SELECTED_RESOLUTION[0]
         self.shape = resources.get_bitmap(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, 'ground.png'), hotspot = None)
         if self.shape is not None and self.shape._listid is None:
             self.shape.compile()
@@ -489,7 +491,7 @@ class StaticOsbtacleEffect(Entity):
         ray.active = True
         ray.destroyed = False
         ray.destroy = lambda d=0: _destroy_ray(ray)
-        ray.add_collnode("enemy", radius=56 * self.escala)
+        ray.add_collnode("enemy", radius=80 * self.escala)
         ray.do(Animate(self._ray_frames, 0.55) + Delete())
 
     def fx(self):
@@ -512,7 +514,7 @@ class Bonus(Entity):
         if self.shape is not None and self.shape._listid is None:
             self.shape.compile()
         self.set(x=x, y=y, scale=escala) # also set the drawing scale here
-        self.add_collnode("bonus", 56*self.scale)
+        self.add_collnode("bonus", 36*self.scale)
         self.destroyed = False
         anim = glob.glob(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, 'bonus_*.png'))
         anim.sort()
@@ -534,7 +536,7 @@ class Life1up(Entity):
         if self.shape is not None and self.shape._listid is None:
             self.shape.compile()
         self.set(x=x, y=y, scale=escala) # also set the drawing scale here
-        self.add_collnode("life1up", 56*self.scale)
+        self.add_collnode("life1up", 36*self.scale)
         self.destroyed = False
 
     def destroy(self):
@@ -582,7 +584,7 @@ class Invincibility(Entity):
         if self.shape is not None and self.shape._listid is None:
             self.shape.compile()
         self.set(x=x, y=y, scale=escala) # also set the drawing scale here
-        self.add_collnode("invincibility", 56*self.scale)
+        self.add_collnode("invincibility", 36*self.scale)
         self.destroyed = False
         anim = glob.glob(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, 'invincibility_*.png'))
         anim.sort()
@@ -603,7 +605,7 @@ class Bomb(Entity):
         if self.shape is not None and self.shape._listid is None:
             self.shape.compile()
         self.set(x=x, y=y, scale=escala) # also set the drawing scale here
-        self.add_collnode("bomb", 56*self.scale)
+        self.add_collnode("bomb", 36*self.scale)
         self.destroyed = False
         anim = glob.glob(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, 'bomb_*.png'))
         anim.sort()
@@ -675,7 +677,9 @@ class Stage:
             LeftCity(width=self.width_unit*1.75, theme = theme)
             RightCity(width=self.width_unit*2, theme = theme)
 
-    def subir(self, desp = SELECTED_RESOLUTION[1]//10, secs= 0.5):
+    def subir(self, desp=None, secs=0.5):
+        if desp is None:
+            desp = SELECTED_RESOLUTION[1] // 10
         self.ground.move(0, desp, secs = secs)
         for p in self.escenario:
             for e in p:
@@ -684,7 +688,9 @@ class Stage:
                     #desp = desp and desp or e.height
                     e.move(0, desp, secs = secs)
 
-    def bajar(self, desp = -SELECTED_RESOLUTION[1]//10, secs = 0.5):
+    def bajar(self, desp=None, secs=0.5):
+        if desp is None:
+            desp = -SELECTED_RESOLUTION[1] // 10
         self.ground.move(0, desp, secs = secs)
         for p in self.escenario:
             for e in p:
@@ -881,7 +887,7 @@ class Building(Scene):
 def init_gamepad(dev = 0):
     try:
         j = pygame.joystick.Joystick(dev)
-    except:
+    except Exception:
         return 0
     else:
         j.init()

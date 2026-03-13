@@ -44,7 +44,7 @@ class Intro(Scene):
                 pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'menuintro.ogg'))
                 pygame.mixer.music.play(-1)
                 pygame.mixer.music.set_volume(VOLUME * 0.01)
-            except:
+            except Exception:
                 formatExceptionInfo()
 
         self.logo = Logo()
@@ -74,7 +74,7 @@ class Intro(Scene):
 def init_gamepad(dev=0):
     try:
         j = pygame.joystick.Joystick(dev)
-    except:
+    except Exception:
         return 0
     else:
         j.init()

@@ -1,7 +1,6 @@
 """Action system — replaces pygext action classes with chaining support."""
 
 import copy
-import pygame
 
 
 # ---------------------------------------------------------------------------

@@ -102,23 +102,48 @@ class Screen:
         self._window = None
         self._renderer = None
 
-    def init(self, resolution, fullscreen=False, title=""):
+    def init(self, resolution, fullscreen=False, fullscreen_mode="fill",
+             title=""):
         """Initialize the display via SDL2 Renderer.
 
         Creates a ``pygame._sdl2.Window`` + ``Renderer``.
+
+        Fullscreen modes:
+        - ``"fill"``: adjusts game width to match monitor aspect ratio,
+          keeping vertical resolution — gives more visible play area.
+        - ``"bars"``: keeps original resolution, adds letterbox/pillarbox.
+
+        Returns the effective resolution (may differ from *resolution* in
+        fill mode).
         """
         pygame.init()
 
         from pygame._sdl2.video import Window, Renderer
-        self._window = Window(title, resolution)
         if fullscreen:
+            info = pygame.display.Info()
+            desktop_w, desktop_h = info.current_w, info.current_h
+            self._window = Window(title, (desktop_w, desktop_h))
             self._window.set_fullscreen(True)
-        self._renderer = Renderer(self._window)
+            self._renderer = Renderer(self._window)
+
+            if fullscreen_mode == "fill":
+                # Adjust width to monitor aspect ratio, keep height
+                game_h = resolution[1]
+                game_w = int(game_h * desktop_w / desktop_h)
+                resolution = (game_w, game_h)
+
+            self._renderer.draw_color = (0, 0, 0, 255)
+            self._renderer.clear()
+            self._renderer.logical_size = resolution
+        else:
+            self._window = Window(title, resolution)
+            self._renderer = Renderer(self._window)
 
         # Wire into director
         director._renderer = self._renderer
         director._window = self._window
         director._resolution = resolution
+        return resolution
 
     @property
     def renderer(self):
@@ -131,6 +156,18 @@ class Screen:
 
 class _Director:
     """Game loop and scene management singleton."""
+
+    # Color map for collision debug overlay (group name -> RGBA)
+    _COLL_COLORS = {
+        "player":        (0, 255, 0, 180),    # verde
+        "bonus":         (255, 255, 0, 180),   # amarillo
+        "life1up":       (0, 255, 255, 180),   # cyan
+        "invincibility": (255, 0, 255, 180),   # magenta
+        "bomb":          (255, 128, 0, 180),   # naranja
+        "enemy":         (255, 0, 0, 180),     # rojo
+        "ground":        (128, 128, 128, 180), # gris
+    }
+    _COLL_DEFAULT_COLOR = (255, 255, 255, 120)
 
     def __init__(self):
         self.ticker = Ticker(40)
@@ -145,6 +182,7 @@ class _Director:
         self.realticks = 0
         self.secs = 0.0
         self._clock = None
+        self.visible_collision_nodes = False
 
     def run(self, scene_or_class):
         """Main game loop.  Accepts a Scene instance or Scene subclass."""
@@ -173,6 +211,8 @@ class _Director:
                 if self.scene is not None:
                     for layer in self.scene.ordered_layers:
                         layer.draw(self._renderer)
+                    if self.visible_collision_nodes:
+                        self._draw_collision_nodes()
                 self._renderer.present()
 
             # --- Timing ---
@@ -252,8 +292,43 @@ class _Director:
         if self.scene is not None:
             self.scene.set_state(name)
 
+    def _draw_collision_nodes(self):
+        """Draw collision circles as a debug overlay."""
+        if self.scene is None or self.scene.coll is None:
+            return
+        renderer = self._renderer
+        groups = self.scene.coll._groups
+        for group_name, nodes in groups.items():
+            color = self._COLL_COLORS.get(group_name, self._COLL_DEFAULT_COLOR)
+            for node in list(nodes):
+                if node.parent.deleted or node.parent.hidden:
+                    continue
+                cx = int(node.x)
+                cy = int(node.y)
+                r = int(node.radius)
+                if r < 1:
+                    continue
+                # Draw circle outline using pygame.draw on a small surface
+                _draw_circle(renderer, cx, cy, r, color)
+
     def quit(self):
         self.running = False
+
+
+def _draw_circle(renderer, cx, cy, radius, color):
+    """Draw a circle outline on the renderer using line segments."""
+    import math
+    renderer.draw_color = color
+    segments = max(16, radius)
+    step = 2 * math.pi / segments
+    px = cx + radius
+    py = cy
+    for i in range(1, segments + 1):
+        angle = i * step
+        nx = cx + int(radius * math.cos(angle))
+        ny = cy + int(radius * math.sin(angle))
+        renderer.draw_line((px, py), (nx, ny))
+        px, py = nx, ny
 
 
 # Module-level singletons

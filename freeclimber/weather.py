@@ -7,11 +7,10 @@ import os
 import glob
 from pygame.locals import *
 from .engine import *
-from random import uniform, choice, randint, random
+from random import uniform, choice, randint
 ## First we'll define some constants so we can
 ## easily alter any game parameters.
 from .config import *
-from time import sleep
 
 
 

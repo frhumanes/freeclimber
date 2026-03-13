@@ -1,6 +1,5 @@
 """Resource loading and caching — replaces pygext resource system."""
 
-import os
 import pygame
 
 

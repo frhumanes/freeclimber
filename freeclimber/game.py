@@ -104,7 +104,7 @@ class Game(Scene):
                     pygame.mixer.music.play()
                     pygame.mixer.music.set_endevent(ENDMUSICEVENT)
                     self.event_handler[ENDMUSICEVENT] = {"":getattr(self, "handle_endmusicevent")}
-                except:
+                except Exception:
                     formatExceptionInfo()
 
             debug("Musica cargada")
@@ -289,7 +289,7 @@ class Game(Scene):
                 try:
                     pygame.mixer.music.fadeout(1500)
                     pygame.mixer.music.set_endevent()
-                except:
+                except Exception:
                     formatExceptionInfo()
 
             play_audio('victoria.ogg')
@@ -305,7 +305,7 @@ class Game(Scene):
                 try:
                     pygame.mixer.music.fadeout(1500)
                     pygame.mixer.music.set_endevent()
-                except:
+                except Exception:
                     formatExceptionInfo()
 
             play_audio('perdedor.ogg')
@@ -338,7 +338,7 @@ class Game(Scene):
             self.paused = True
         try:
             pygame.mixer.music.fadeout(2000)
-        except:
+        except Exception:
             formatExceptionInfo()
 
 
@@ -405,6 +405,9 @@ class Game(Scene):
         self.player.set_in_window(punto_partida, self.player.level==2)
 
     def handle_keydown(self, ev):
+        if ev.key == K_F1:
+            director.visible_collision_nodes = not director.visible_collision_nodes
+            return
         if ev.key == K_ESCAPE or (self.demo_mode and (ev.key == K_SPACE or ev.key == K_RETURN)):
             self.demo_mode = False
             self.exit_game()
@@ -463,7 +466,7 @@ class Game(Scene):
                         pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'juego1.ogg'))
                     pygame.mixer.music.set_volume(VOLUME * 0.01)
                     pygame.mixer.music.play()
-            except:
+            except Exception:
                 formatExceptionInfo()
 
     def ia(self):
@@ -476,7 +479,7 @@ class Game(Scene):
 def init_gamepad(dev = 0):
     try:
         j = pygame.joystick.Joystick(dev)
-    except:
+    except Exception:
         return 0
     else:
         j.init()

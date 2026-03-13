@@ -20,7 +20,7 @@ from time import time
 import pygame
 pygame.mixer.pre_init(44100, -16, 2, 3702)
 
-VERSION = '0.9.1'
+VERSION = '0.9.2'
 
 import gettext
 
@@ -42,7 +42,7 @@ RESOLUTIONS = {
 }
 
 # --- Fixed defaults ---
-FPS = 40.0
+FPS = 60.0
 CONTROLLER = 'keyboard'
 
 
@@ -86,7 +86,14 @@ def _ask(prompt, default, validator=None):
 
 def _configure():
     """Ask the user for settings via console, with sensible defaults."""
-    global ASPECT, DETAIL, FULLSCREEN, VOLUME, DIFFICULTY, DIF, LEVELS
+    global ASPECT, DETAIL, FULLSCREEN, FULLSCREEN_MODE, VOLUME, DIFFICULTY, DIF, LEVELS
+
+    def valid_bool(v):
+        if v.lower() in ("s", "si", "y", "yes", "1", "true"):
+            return True
+        if v.lower() in ("n", "no", "0", "false"):
+            return False
+        return None
 
     # Autodetect resolution
     pygame.display.init()
@@ -94,36 +101,48 @@ def _configure():
     det_w, det_h = info.current_w, info.current_h
     pygame.display.quit()
 
-    ASPECT = "4:3"
-    DETAIL = _detect_detail(det_w, det_h, ASPECT)
+    det_aspect = _detect_aspect(det_w, det_h)
 
     print("\n=== FreeClimber - Configuracion ===")
-    print("  Pantalla detectada: %dx%d (%s, %s)" % (det_w, det_h, ASPECT, DETAIL))
+    print("  Pantalla detectada: %dx%d (%s)" % (det_w, det_h, det_aspect))
 
-    res = RESOLUTIONS[ASPECT][DETAIL]
-    ans = _ask("  Resolucion %dx%d? [S/n]: " % res, "s")
-    if ans.lower().startswith("n"):
-        # Let user pick aspect
-        aspects = list(RESOLUTIONS.keys())
-        print("  Relaciones de aspecto: %s" % ", ".join(aspects))
-        def valid_aspect(v):
-            return v if v in aspects else None
-        ASPECT = _ask("  Aspecto [%s]: " % ASPECT, ASPECT, valid_aspect)
-        # Let user pick detail
-        details = list(RESOLUTIONS[ASPECT].keys())
-        print("  Detalles disponibles: %s" % ", ".join(details))
-        def valid_detail(v):
-            return v if v in details else None
-        DETAIL = _ask("  Detalle [%s]: " % DETAIL, DETAIL, valid_detail)
-
-    # Fullscreen
-    def valid_bool(v):
-        if v.lower() in ("s", "si", "y", "yes", "1", "true"):
-            return True
-        if v.lower() in ("n", "no", "0", "false"):
-            return False
-        return None
+    # Fullscreen first — determines resolution strategy
     FULLSCREEN = _ask("  Pantalla completa? [s/N]: ", False, valid_bool)
+
+    FULLSCREEN_MODE = "fill"
+    if FULLSCREEN:
+        # In fullscreen, auto-select best resolution for 4:3
+        ASPECT = "4:3"
+        DETAIL = _detect_detail(det_w, det_h, ASPECT)
+        print("  Resolucion base: %dx%d (4:3 %s)" % (*RESOLUTIONS[ASPECT][DETAIL], DETAIL))
+
+        def valid_fsmode(v):
+            if v in ("1", "fill", "rellenar"):
+                return "fill"
+            if v in ("2", "bars", "barras"):
+                return "bars"
+            return None
+        print("  Modo fullscreen:")
+        print("    1) fill   - ajustar ancho al monitor (mas area visible)")
+        print("    2) bars   - mantener resolucion con franjas negras")
+        FULLSCREEN_MODE = _ask("  Modo [1/fill]: ", "fill", valid_fsmode)
+    else:
+        # Windowed — let user pick resolution
+        ASPECT = "4:3"
+        DETAIL = _detect_detail(det_w, det_h, ASPECT)
+        res = RESOLUTIONS[ASPECT][DETAIL]
+        ans = _ask("  Resolucion %dx%d? [S/n]: " % res, "s")
+        if ans.lower().startswith("n"):
+            aspects = list(RESOLUTIONS.keys())
+            print("  Relaciones de aspecto: %s" % ", ".join(aspects))
+            def valid_aspect(v):
+                return v if v in aspects else None
+            ASPECT = _ask("  Aspecto [%s]: " % ASPECT, ASPECT, valid_aspect)
+            details = list(RESOLUTIONS[ASPECT].keys())
+            print("  Detalles disponibles: %s" % ", ".join(details))
+            def valid_detail(v):
+                return v if v in details else None
+            DETAIL = _ask("  Detalle [%s]: " % DETAIL, DETAIL, valid_detail)
 
     # Volume
     def valid_volume(v):
@@ -134,7 +153,7 @@ def _configure():
         except ValueError:
             pass
         return None
-    VOLUME = _ask("  Volumen 0-100 [80]: ", 80, valid_volume)
+    VOLUME = _ask("  Volumen 0-100 [50]: ", 50, valid_volume)
 
     # Difficulty
     diff_map = {"easy": 1, "normal": 2, "hard": 3}
@@ -154,7 +173,9 @@ def _configure():
         return None
     LEVELS = _ask("  Niveles 1-100 [25]: ", 25, valid_levels)
 
-    print("  Configuracion lista: %dx%d %s\n" % (RESOLUTIONS[ASPECT][DETAIL][0], RESOLUTIONS[ASPECT][DETAIL][1], "fullscreen" if FULLSCREEN else "windowed"))
+    res = RESOLUTIONS[ASPECT][DETAIL]
+    mode_str = "fullscreen %s" % FULLSCREEN_MODE if FULLSCREEN else "windowed"
+    print("  Configuracion lista: %dx%d %s\n" % (res[0], res[1], mode_str))
 
 
 # --- Run configuration on import ---
@@ -180,8 +201,20 @@ def debug(msg):
         print("[%.3f] %s" % (now, msg))
 
 
+_game_resolution = None
+
 def get_game_resolution():
-    return RESOLUTIONS[ASPECT][DETAIL]
+    global _game_resolution
+    if _game_resolution is None:
+        w, h = RESOLUTIONS[ASPECT][DETAIL]
+        _game_resolution = [w, h]
+    return _game_resolution
+
+def set_game_resolution(w, h):
+    """Update the shared resolution in place (used by fullscreen fill mode)."""
+    res = get_game_resolution()
+    res[0] = w
+    res[1] = h
 
 
 def formatExceptionInfo(inst=None, maxTBlevel=15):
@@ -203,7 +236,7 @@ def available_controllers():
     controllers = ['keyboard']
     try:
         pygame.init()
-    except:
+    except Exception:
         pass
     else:
         pygame.joystick.init()
@@ -224,5 +257,5 @@ def play_audio(file, f=1.0, d=None):
             fx = pygame.mixer.Sound(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, file))
             fx.set_volume(VOLUME * 0.01 * f)
             fx.play()
-        except:
+        except Exception:
             formatExceptionInfo()

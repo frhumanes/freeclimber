@@ -3,7 +3,6 @@
 ## requires pygext 0.9.1 or newer
 ##
 
-import pygame
 import os
 from pygame.locals import *
 #from menu import MainMenu
@@ -14,7 +13,7 @@ from math import sqrt
 from .config import *
 
 from .engine import *
-from random import random, randint, choice
+from random import randint, choice
 from glob import glob
 from math import ceil, floor
 from base64 import b64encode
@@ -346,7 +345,8 @@ class Climber(Entity):
             #self.ghost = Status(x=SELECTED_RESOLUTION[0]-100,y=500,width=width, color_player = 'blue', type = 'ghost')
             #self.mini =  Status(width=int(width*0.75), color_player = 'green', type = 'mini')
 
-            self.add_collnode("player", radius=30*self.scale, x=0, y=int(-160*self.scale))
+            self.add_collnode("player", radius=30*self.scale, x=0, y=int(-80*self.scale))
+            self.add_collnode("player", radius=50*self.scale, x=0, y=int(-30*self.scale))
 
             self.update()
 
@@ -443,7 +443,7 @@ class Climber(Entity):
             self.do(self.animations[movement])
             self.last_movement = "fall"
         elif movement == "up_right":
-            if self.last_movement == None:
+            if self.last_movement is None:
                 movement = "up1right"
                 self.do(self.animations[movement]+self.animations['waitright'])
                 self.last_movement = movement
@@ -462,7 +462,7 @@ class Climber(Entity):
                 self.update()
                 self.manos = 2
         elif movement == "up_left":
-            if self.last_movement == None:
+            if self.last_movement is None:
                 movement = "up1left"
                 self.do(self.animations[movement]+self.animations['waitleft'])
                 self.last_movement = movement
@@ -490,6 +490,7 @@ class Climber(Entity):
                 self.manos = 1
             else:
                 # Escalando o ya con una mano: caida
+                self.abort_actions()
                 movement = None
                 self.move('fall', stage)
                 #self.last_movement = "fall"

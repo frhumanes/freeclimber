@@ -1,6 +1,5 @@
 """Entity and TextEntity — sprite rendering via SDL2 Renderer."""
 
-import os
 import pygame
 from .node import Node
 from .resources import resources, _Bitmap

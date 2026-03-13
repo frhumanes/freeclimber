@@ -7,7 +7,6 @@ import math
 import random
 import pygame
 from .entity import Entity
-from .resources import resources
 
 
 class _Particle:
