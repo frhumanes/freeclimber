@@ -7,6 +7,7 @@ import os
 import glob
 from pygame.locals import *
 from .engine import *
+from math import cos, pi, sin
 from random import uniform, choice, randint
 ## First we'll define some constants so we can
 ## easily alter any game parameters.
@@ -115,7 +116,7 @@ class Sky(Scene):
         self.bg.set(x=0,y=0).place("bg")
 
         self.system = TestSystem()
-        activate_fireworks(None, self.system, 4)
+        FireworkShow(self.system)
 
         ## Since the background image covers the whole screen, set
         ## the clear_color to None to save time in screen updates.
@@ -140,49 +141,108 @@ class Sky(Scene):
 
 
 class TestSystem(BitmapParticleSystem):
-    image = os.path.join(LINUX_GAME_PATH, 'images',"common","star.png")
+    image = os.path.join(LINUX_GAME_PATH, 'images',"common","spark.png")
     layer = "particles"
     mutators = []
+    blend_mode = pygame.BLENDMODE_ADD
 
-class Fireworks(RingEmitter):
-    delay = 0.01
-    num_particles = 1
-    life = 0.70
-    fade_time = 0.5
-    fade_in = 0.1
-    scale = Random(0.1, 0.2)
-    scale_delta = 0.2
-    alfa = 255
-    color = (255,255,255,alfa)
-    velocity = SELECTED_RESOLUTION[0]//10
+class FireworkShow:
+    """Rockets that climb behind the skyline, burst and fall.
 
-    radius = SELECTED_RESOLUTION[0]//16
-    tangent = True
-    angle = 0
-    direction = 0
+    Runs on the reactor for *secs* seconds and closes with a salvo; it stops
+    by itself, or when the scene changes.
+    """
 
-    colores=[(255,0,0,alfa),(0,255,0,alfa),(30,144,255,alfa), (255,255,0,alfa),(160,32,240,alfa),(0,255,255,alfa),(255,165,0,alfa)]
+    COLORS = ((255, 82, 82), (120, 255, 110), (90, 180, 255), (255, 225, 80),
+              (205, 120, 255), (110, 255, 245), (255, 165, 60),
+              (255, 130, 200))
+    SALVO, FINALE = 4, 14
 
-    def _tweak(self, p):
-        if not randint(0,55):
-            self.color = choice(Fireworks.colores)
-            self.radius = randint(SELECTED_RESOLUTION[0]//20,SELECTED_RESOLUTION[0]//12)
-            self.velocity = randint(SELECTED_RESOLUTION[0]//12,SELECTED_RESOLUTION[0]//8)
+    def __init__(self, system, secs=9.0):
+        self.system = system
+        self.secs = secs
+        self.unit = SELECTED_RESOLUTION[1]/768.0
+        self.time = 0.0
+        self.next_launch = 0.0
+        self.finale = False
+        self.rockets = []           # [x, y, vx, vy, trail timer]
+        for i in range(self.SALVO):
+            self.launch()
+        director.reactor.add(self)
 
-def activate_fireworks(parent, system, n = 1):
-    if parent and isinstance(parent, Entity):
-        parent.do(Delete())
-    # The resolution can change from the options menu
-    Fireworks.velocity = SELECTED_RESOLUTION[0]//10
-    Fireworks.radius = SELECTED_RESOLUTION[0]//16
-    play_audio('silbido%s.ogg' % randint(0,1),0.75)
-    for i in range(n):
-        node = Entity()
-        node.set(realx=randint(0,SELECTED_RESOLUTION[0]), realy=randint(0,SELECTED_RESOLUTION[1]//3))
-        system.new_emitter(Fireworks, node)
-        delay = uniform(1.2,2.0)
-        node.do(Hide()+Delay(delay*i)+CallFunc(play_audio, 'fireworks.ogg', 0.55)+Show()+Delay(delay)+AlphaFade(0,delay/2)+Delay(delay*2)+CallFuncE(activate_fireworks, system, n-2))
+    def tick(self, delta):
+        self.time += delta
+        if self.time < self.secs:
+            if self.time >= self.next_launch:
+                self.next_launch = self.time + uniform(0.12, 0.34)
+                self.launch()
+        elif not self.finale:
+            self.finale = True
+            for i in range(self.FINALE):
+                self.launch()
+        elif not self.rockets:
+            director.reactor.remove(self)
+        for rocket in list(self.rockets):
+            self._fly(rocket, delta)
 
+    def launch(self):
+        W, H = SELECTED_RESOLUTION
+        x = uniform(0.06, 0.94)*W
+        apex = uniform(0.08, 0.5)*H
+        gravity = 520*self.unit
+        speed = (2*gravity*(H*0.95 - apex))**0.5
+        self.rockets.append([x, H*0.95, uniform(-40, 40)*self.unit, -speed, 0.0])
+        if not randint(0, 4):
+            play_audio('silbido%s.ogg' % randint(0,1), 0.4)
+
+    def _fly(self, rocket, delta):
+        rocket[0] += rocket[2]*delta
+        rocket[1] += rocket[3]*delta
+        rocket[3] += 520*self.unit*delta
+        rocket[4] += delta
+        if rocket[4] > 0.02:
+            rocket[4] = 0.0
+            self._spark(rocket[0], rocket[1], uniform(-12, 12), 40, 0.5,
+                        0.4, (255, 220, 150))
+        if rocket[3] > -30*self.unit:
+            self.rockets.remove(rocket)
+            self.burst(rocket[0], rocket[1])
+
+    def burst(self, x, y):
+        play_audio('fireworks.ogg', 0.45)
+        color = choice(self.COLORS)
+        kind = randint(0, 4)
+        size = uniform(0.8, 1.35)
+        n = 80
+        for i in range(n):
+            angle = 2*pi*i/n
+            if kind == 0:               # double ring, two colors
+                speed = 330 if i % 2 else 200
+                tint = color if i % 2 else choice(((255, 255, 255), color))
+            elif kind == 1:             # five-pointed star
+                speed = 190 + 170*abs(1 - (i*10.0/n) % 2)
+                tint = color
+            else:                       # sphere
+                speed = 340*uniform(0, 1)**0.5
+                tint = color if randint(0, 4) else (255, 255, 255)
+            speed *= size
+            self._spark(x, y, cos(angle)*speed, sin(angle)*speed,
+                        uniform(1.2, 1.9), uniform(0.5, 0.8), tint, 1.5)
+        self._spark(x, y, 0, 0, 0.3, 9*size, color)
+
+    def _spark(self, x, y, vx, vy, life, scale, color, drag=0.0):
+        p = Particle()
+        p.x, p.y = x, y
+        p.vx, p.vy = vx*self.unit, vy*self.unit
+        p.life = life
+        p.fade_time = life*0.6
+        p.scale = scale*self.unit
+        p.scale_delta = -p.scale*0.35/life
+        p.color = color
+        p.drag = drag
+        p.gravity = 90*self.unit if drag else 0.0
+        p.shape = self.system.shape
+        self.system._add_particle(p)
 
 
 if __name__ == "__main__":

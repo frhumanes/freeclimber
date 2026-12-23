@@ -1145,6 +1145,17 @@ def menu_background():
     save(a.image(), os.path.join(MENU, "shadow.png"))
 
 
+def spark():
+    """Chispa luminosa: el juego la tiñe y la pinta sumando luz."""
+    y, x = np.mgrid[:32, :32]
+    r = np.hypot(x - 15.5, y - 15.5) / 15.5
+    glow = np.clip(1 - r, 0, 1) ** 2 * .75 + np.clip((.34 - r) * 6, 0, 1)
+    out = np.full((32, 32, 4), 255, np.uint8)
+    out[..., 3] = (np.clip(glow, 0, 1) * 255).astype(np.uint8)
+    save(Image.fromarray(out, "RGBA"), os.path.join(COMMON, "spark.png"),
+         straight=True)
+
+
 def hud():
     # panel del marcador
     a = Art(519, 275)
@@ -1485,7 +1496,7 @@ def city_pair(suffix):
     save(a.image(), "right-city%s.png" % suffix)
 
 
-ALL = (titles, menu_background, hud, hero, window, glass, room, borders, roofs, ground_floor, static_enemy,
+ALL = (spark, titles, menu_background, hud, hero, window, glass, room, borders, roofs, ground_floor, static_enemy,
        electricity, plants, powerups, ground, furniture, clouds, sky, city)
 
 if __name__ == "__main__":

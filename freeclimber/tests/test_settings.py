@@ -131,6 +131,40 @@ def test_game_day():
     print("  [OK] Day cycle and minimap in a real game")
 
 
+def test_victory():
+    from freeclimber.engine import director
+    from freeclimber.game import Game
+    settings.levels = 12
+    H = get_game_resolution()[1]
+    for start in (0.3, 0.75):               # highest and lowest arrival
+        game = _enter(Game())
+        for _ in range(10):
+            game.state_loading_realtick()
+        game.timer.cancel()
+        game.secs = []
+        player = game.player
+        player.abort_actions()
+        player.level = 12
+        player.y = start * H
+        roof = game.escenario.escenario[0][3]
+        gap = roof.y - player.y
+        game.end_game()
+        most = 0
+        for _ in range(60 * 14):
+            director.reactor.tick(1 / 60)
+            most = max(most, len(game.system._particles))
+        # On the roof, near the bottom, and moved along with the building
+        assert abs(player.y - 0.8 * H) < 6, player.y / H
+        climbed = gap - (roof.y - player.y)
+        assert abs(climbed + player.altura * 2 // 3) < 6, climbed
+        assert most > 200
+        assert not [e for e in game.get_layer('actors')
+                    if type(e).__name__ == 'StaticOsbtacleEffect'
+                    and not e.hidden]
+        assert not game.system._particles   # the show ends by itself
+    print("  [OK] Victory scene")
+
+
 if __name__ == "__main__":
     print("Game tests:")
     test_roundtrip()
@@ -138,4 +172,5 @@ if __name__ == "__main__":
     test_palette()
     test_options_screen()
     test_game_day()
+    test_victory()
     print("\nAll tests passed!")

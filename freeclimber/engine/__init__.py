@@ -22,7 +22,7 @@ from .actions import (
 )
 from .collision import RadialCollisions
 from .resources import resources
-from .particles import BitmapParticleSystem, RingEmitter, Random
+from .particles import BitmapParticleSystem, Particle, RingEmitter, Random
 from .font import GLFont
 
 __all__ = [
@@ -47,7 +47,7 @@ __all__ = [
     # Resources
     "resources",
     # Particles
-    "BitmapParticleSystem", "RingEmitter", "Random",
+    "BitmapParticleSystem", "Particle", "RingEmitter", "Random",
     # Font
     "GLFont",
 ]

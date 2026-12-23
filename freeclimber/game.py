@@ -208,12 +208,16 @@ class Game(Scene):
             e.do(MoveDelta(0,-self.player.height//16, secs= 0.50))
 
     def bajar(self):
-        self.escenario.subir(SELECTED_RESOLUTION[1]//2, secs= 0.50)
-        self.player.do(MoveDelta(0, SELECTED_RESOLUTION[1]//2, secs= 0.50))
+        self.scroll(SELECTED_RESOLUTION[1]//2, 0.50)
         for e in self.get_layer("weather_f"):
             e.do(MoveDelta(0,SELECTED_RESOLUTION[1]//2, secs= 0.50))
+
+    def scroll(self, desp, secs):
+        """Move the camera: scenery and player go down *desp* pixels."""
+        self.escenario.subir(desp, secs=secs)
+        self.player.do(MoveDelta(0, desp, secs=secs))
         for e in [*self.get_layer("city"), *self.get_layer("city_lights")]:
-            e.do(MoveDelta(0,SELECTED_RESOLUTION[1]//20, secs= 0.50))
+            e.do(MoveDelta(0, desp//10, secs=secs))
 
     def collision_player_life1up(self, player, item):
         debug("Colision: vida extra")
@@ -272,22 +276,41 @@ class Game(Scene):
     def is_paused(self):
         return  len(self.secs) or self.paused or self.game_finished
 
+    def celebrate(self):
+        """Victory: the climber on the roof, below the fireworks."""
+        W, H = SELECTED_RESOLUTION
+        # Nothing may cover the climber: power off obstacles, clear clouds
+        for e in list(self.get_layer("actors")):
+            if isinstance(e, StaticOsbtacleEffect) or type(e) is Entity and hasattr(e, "destroy"):
+                e.abort_actions()
+                e.hidden = True
+        # The winner animation climbs two thirds of a floor onto the roof
+        final_y = self.player.y - self.player.altura*2//3
+        # One movement at a time: MoveDelta actions overwrite each other
+        self.scroll(int(H*0.8 - final_y), 1.5)
+        self.player.do(Delay(1.6) + CallFunc(self.player.move, 'winner'))
+        for e in self.get_layer("weather_f"):
+            e.do(AlphaFade(0, 1.0))
+        FireworkShow(self.system)
+        pygame.mixer.music.set_endevent()
+        fade_music(1500)
+        play_audio('victoria.ogg')
+
+        Status(x=W//2, y=int(H*0.2), color_player=self.player.color_player,
+               width=min(W, H)//5, type='static')
+        self.cd = Entity(os.path.join(LINUX_GAME_PATH, 'images', 'common', 'winner.png'))
+        center = (W//2, int(H*0.41))
+        scale = W/(2.4*self.cd.width)
+        self.cd.set(centerx=center[0], centery=center[1], scale=scale).place("info")
+        self.cd.do(ColorFade(colormap[self.player.color_player], 0.5))
+        self.cd.do(Repeat(Delay(0.4) + CenteredScale(scale*1.1, 0.5, center)
+                          + CenteredScale(scale, 0.1, center), times=12)
+                   + CallFunc(self.exit_game))
+
     def end_game(self):
         self.game_finished = True
         if self.player.level >= self.escenario.dim[0]:
-            self.player.move('winner')
-            activate_fireworks(None,self.system,5)
-            pygame.mixer.music.set_endevent()
-            fade_music(1500)
-
-            play_audio('victoria.ogg')
-
-            Status(x = SELECTED_RESOLUTION[0]//2, y = SELECTED_RESOLUTION[1]//2, color_player = self.player.color_player, width = min(SELECTED_RESOLUTION)//3, type = 'static')
-            self.cd = Entity(os.path.join(LINUX_GAME_PATH, 'images', 'common', 'winner.png'))
-            self.cd.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]*3//4, scale = SELECTED_RESOLUTION[0]/(2*float(self.cd.width))).place("info")
-            self.cd.do(ColorFade(colormap[self.player.color_player], 0.5))
-            scale = self.cd.scale
-            self.cd.do(Repeat(Delay(0.4)+CenteredScale(scale*1.1, 0.5, (SELECTED_RESOLUTION[0]//2, SELECTED_RESOLUTION[1]*3//4))+CenteredScale(scale, 0.1, (SELECTED_RESOLUTION[0]//2, SELECTED_RESOLUTION[1]*3//4)), times=10)+CallFunc(self.exit_game))
+            self.celebrate()
         else:
             pygame.mixer.music.set_endevent()
             fade_music(1500)
@@ -339,6 +362,8 @@ class Game(Scene):
     def realtick(self):
         debug("Realtick")
 
+        if self.game_finished:
+            self.minimap.follow(self.player)    # finish gliding
         if self.is_paused():
             debug("Juego pausado")
             return 1

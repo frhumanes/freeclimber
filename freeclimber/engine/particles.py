@@ -9,11 +9,11 @@ import pygame
 from .entity import Entity
 
 
-class _Particle:
+class Particle:
     """Single particle state."""
     __slots__ = ("x", "y", "vx", "vy", "life", "age", "alpha", "scale",
                  "scale_delta", "color", "fade_time", "fade_in", "shape",
-                 "_texture")
+                 "gravity", "drag")
 
     def __init__(self):
         self.x = 0.0
@@ -29,7 +29,8 @@ class _Particle:
         self.fade_time = 0.5
         self.fade_in = 0.0
         self.shape = None
-        self._texture = None
+        self.gravity = 0.0          # downward acceleration
+        self.drag = 0.0             # fraction of speed lost per second
 
 
 class BitmapParticleSystem(Entity):
@@ -41,11 +42,16 @@ class BitmapParticleSystem(Entity):
     image = None
     layer = None
     mutators = []
+    blend_mode = pygame.BLENDMODE_BLEND   # BLENDMODE_ADD for glowing sparks
 
     def __init__(self, **kw):
         self._particles = []
         self._emitters = []
+        self._textures = {}         # shape -> texture, shared by particles
         super().__init__(**kw)
+        # Without this particles are drawn but never move or fade
+        from .director import director
+        director.reactor.add(self)
 
     def init(self, **kw):
         pass
@@ -73,6 +79,11 @@ class BitmapParticleSystem(Entity):
             if p.age >= p.life:
                 dead.append(p)
                 continue
+            if p.drag:
+                keep = max(0.0, 1 - p.drag * delta)
+                p.vx *= keep
+                p.vy *= keep
+            p.vy += p.gravity * delta
             p.x += p.vx * delta
             p.y += p.vy * delta
             p.scale += p.scale_delta * delta
@@ -94,21 +105,24 @@ class BitmapParticleSystem(Entity):
             if p.shape is None:
                 continue
             # Ensure texture
-            if p._texture is None:
+            texture = self._textures.get(p.shape)
+            if texture is None:
                 try:
                     from pygame._sdl2.video import Texture
-                    p._texture = Texture.from_surface(renderer, p.shape.surface)
+                    texture = Texture.from_surface(renderer, p.shape.surface)
                 except Exception:
                     continue
+                texture.blend_mode = self.blend_mode
+                self._textures[p.shape] = texture
             w = int(p.shape.width * p.scale)
             h = int(p.shape.height * p.scale)
             if w <= 0 or h <= 0:
                 continue
             dest = pygame.Rect(int(p.x - w / 2), int(p.y - h / 2), w, h)
-            p._texture.alpha = max(0, min(255, int(p.alpha)))
+            texture.alpha = max(0, min(255, int(p.alpha)))
             if p.color and len(p.color) >= 3:
-                p._texture.color = p.color[:3]
-            renderer.blit(p._texture, dest)
+                texture.color = p.color[:3]
+            renderer.blit(texture, dest)
 
 
 class RingEmitter:
@@ -152,7 +166,7 @@ class RingEmitter:
     def emit(self):
         """Emit particles in a ring."""
         for _ in range(self.num_particles):
-            p = _Particle()
+            p = Particle()
             # Resolve scale (may be a Random lazy value)
             sc = self.scale
             if callable(sc):
@@ -186,7 +200,6 @@ class RingEmitter:
             # Use system's default shape
             if self._system and self._system.shape:
                 p.shape = self._system.shape
-            p._texture = None
 
             self._tweak(p)
             self._system._add_particle(p)
