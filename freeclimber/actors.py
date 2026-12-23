@@ -178,7 +178,7 @@ class LifeBoard(Entity):
         self.lifeboard.set(centerx= self.right+self.width//3, centery = self.centery).place(LifeBoard.layer)
 
     def set_lifes(self, num):
-        if self.num == 2 and num == 1:
+        if self.num > 1 and num == 1:
             self.lifeboard.do(Blink(0.25))
         elif self.num == 1 and num == 2:
             self.lifeboard.abort_actions(Blink)

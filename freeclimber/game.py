@@ -12,6 +12,7 @@ from .building import *
 from .actors import *
 from .daylight import Daylight
 from .minimap import MiniMap
+from .records import EnterInitials, records
 import threading
 
 SELECTED_RESOLUTION = get_game_resolution()
@@ -20,14 +21,20 @@ ENDMUSICEVENT = USEREVENT + 2
 
 class Game(Scene):
     init_gamepad()
-    nfloors = 25
+    # Chained buildings: each one is taller, up to a limit
+    FIRST_FLOORS, MORE_FLOORS, MAX_FLOORS = 15, 5, 60
+    ROOF_BONUS = 1000
     ## Use the RadialCollisions engine, since all our sprites fit
     ## nicely inside a circle.
     collengine = RadialCollisions
 
-    def init(self, next_scene = None, previous_scene = None):
-        self.next_scene = next_scene
+    def init(self, previous_scene = None, building = 1, carry = None):
+        """*carry*: (score, lifes, floors climbed) from earlier buildings."""
         self.previous_scene = previous_scene
+        self.building = building
+        self.floors = min(self.MAX_FLOORS, self.FIRST_FLOORS
+                          + self.MORE_FLOORS*(building - 1))
+        self.carry = carry
         self.demo_mode = False
         self.paused = False
         self.game_finished = False
@@ -37,12 +44,17 @@ class Game(Scene):
 
     def enter(self, theme = 'default'):
         self.theme = theme
+        # demo_mode is cleared when a key interrupts the demo
+        self.is_demo = self.demo_mode
+        self.won = False
+        self.leaving = False
         self.set_state("loading")
         self.i = 0
         self.game_finished = False
         self.new_stabile("load")
         self.msgbg = Entity(os.path.join(LINUX_GAME_PATH, 'images','common', 'paused.png'), hotspot=(0,0))
-        self.msgbg.set(x=0,y=0,scale=max(SELECTED_RESOLUTION), alpha=220).place('load')
+        self.msgbg.set(x=0,y=0,scale=max(SELECTED_RESOLUTION),
+                       alpha=220 if self.building == 1 else 255).place('load')
         self.msg = TextEntity(GLFont((UI_FONT, SELECTED_RESOLUTION[0]//20), UI_WHITE, UI_INK), "Cargando...")
         self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
         if self.demo_mode:
@@ -107,8 +119,7 @@ class Game(Scene):
                 Cloud(capa = "weather_f", theme = theme)
 
             columns = 10 if settings.aspect == '16:9' else 8
-            levels = settings.levels
-            self.escenario = Stage((levels, columns), theme)
+            self.escenario = Stage((self.floors, columns), theme, self.building)
 
             self.daylight.apply()
 
@@ -118,6 +129,9 @@ class Game(Scene):
             self.msg.set_text("Cargando jugador...")
             self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
             self.player = Climber(x = SELECTED_RESOLUTION[0]//2, y = SELECTED_RESOLUTION[1]//2, width = self.escenario.width_unit, height = self.escenario.height_unit, color_player = self.color_player)
+            if self.carry:
+                self.player.score, self.player.lifes = self.carry[:2]
+                self.player.update()
             debug("Jugador creado")
             self.set_player()
             self.minimap = MiniMap(self.escenario)
@@ -162,8 +176,18 @@ class Game(Scene):
             self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
             director.set_state(None)
             for e in self.get_layer('load'):
-                e.do(Hide())
+                e.do(AlphaFade(0, 0.5) + Hide())
+            self.announce_building()
         self.i +=1
+
+    def announce_building(self):
+        W, H = SELECTED_RESOLUTION
+        for text, y, size, color in (
+                ("Edificio %d" % self.building, 0.13, H//11, UI_GOLD),
+                ("%d plantas" % (self.floors - 1), 0.22, H//20, UI_WHITE)):
+            msg = TextEntity(GLFont((UI_FONT, size), color, UI_INK), text)
+            msg.set(centerx=W//2, centery=int(H*y)).place("info")
+            msg.do(Delay(4.0) + AlphaFade(0, 0.8) + Delete())
 
     def enter_netGame(self):
         self.msg.set_text("Cargando cuenta atras...")
@@ -279,6 +303,9 @@ class Game(Scene):
     def celebrate(self):
         """Victory: the climber on the roof, below the fireworks."""
         W, H = SELECTED_RESOLUTION
+        bonus = self.ROOF_BONUS*self.building
+        self.player.score += bonus
+        self.player.update()
         # Nothing may cover the climber: power off obstacles, clear clouds
         for e in list(self.get_layer("actors")):
             if isinstance(e, StaticOsbtacleEffect) or type(e) is Entity and hasattr(e, "destroy"):
@@ -299,17 +326,44 @@ class Game(Scene):
         Status(x=W//2, y=int(H*0.2), color_player=self.player.color_player,
                width=min(W, H)//5, type='static')
         self.cd = Entity(os.path.join(LINUX_GAME_PATH, 'images', 'common', 'winner.png'))
-        center = (W//2, int(H*0.41))
+        center = (W//2, int(H*0.38))
         scale = W/(2.4*self.cd.width)
         self.cd.set(centerx=center[0], centery=center[1], scale=scale).place("info")
         self.cd.do(ColorFade(colormap[self.player.color_player], 0.5))
         self.cd.do(Repeat(Delay(0.4) + CenteredScale(scale*1.1, 0.5, center)
-                          + CenteredScale(scale, 0.1, center), times=12)
-                   + CallFunc(self.exit_game))
+                          + CenteredScale(scale, 0.1, center), times=11)
+                   + CallFunc(self.next_building))
+        for text, y, size, color in (
+                ("Edificio %d superado: +%d" % (self.building, bonus),
+                 0.51, H//18, UI_GOLD),
+                ("Intro: siguiente edificio", 0.95, H//28, UI_WHITE)):
+            msg = TextEntity(GLFont((UI_FONT, size), color, UI_INK), text)
+            msg.set(centerx=W//2, centery=int(H*y)).place("info")
+
+    def climbed(self):
+        """Floors climbed so far, adding up every building."""
+        return (self.carry[2] if self.carry else 0) + self.minimap.highest - 1
+
+    def next_building(self):
+        """Night falls; a new morning starts at a taller building."""
+        if self.leaving:
+            return
+        self.leaving = True
+        scene = Game(previous_scene=self.previous_scene,
+                     building=self.building + 1,
+                     carry=(self.player.score, self.player.lifes,
+                            self.climbed()))
+        scene.demo_mode = self.demo_mode
+        scene.color_player = self.player.color_player
+        self.msgbg.do(Show() + AlphaFade(255, 0.8)
+                      + CallFunc(director.set_scene, scene))
 
     def end_game(self):
         self.game_finished = True
-        if self.player.level >= self.escenario.dim[0]:
+        self.won = (self.player.lifes > 0
+                    and self.player.level >= self.escenario.dim[0])
+        if self.won:
+            self.minimap.follow(self.player)    # count the roof
             self.celebrate()
         else:
             pygame.mixer.music.set_endevent()
@@ -351,6 +405,16 @@ class Game(Scene):
 
     def exit_game(self):
         debug("Saliendo del juego...")
+        # Demos never count; abandoned games, only after the first building
+        if ((self.game_finished or self.building > 1) and not self.is_demo
+                and records.qualifies(self.player.score)):
+            director.set_scene(EnterInitials(
+                previous_scene=self.previous_scene, entry={
+                    "score": self.player.score,
+                    "building": self.building,
+                    "floor": self.climbed(),
+                    "difficulty": settings.difficulty}))
+            return
         if self.previous_scene is not None:
             director.set_scene(self.previous_scene)
         else:
@@ -417,12 +481,16 @@ class Game(Scene):
         self.player.set_in_window(punto_partida, self.player.level==2)
 
     def handle_keydown(self, ev):
+        if self._state == "loading":
+            return
         if ev.key == K_F1:
             director.visible_collision_nodes = not director.visible_collision_nodes
             return
         if ev.key == K_ESCAPE or (self.demo_mode and (ev.key == K_SPACE or ev.key == K_RETURN)):
             self.demo_mode = False
             self.exit_game()
+        elif self.won and ev.key in (K_RETURN, K_KP_ENTER, K_SPACE):
+            self.next_building()
         elif ev.key == K_p:
             self.pause()
         if self.is_paused():
@@ -440,8 +508,14 @@ class Game(Scene):
             self.player.move('left', stage = self.escenario.escenario)
 
     def handle_joybuttondown(self, ev):
+        if self._state == "loading":
+            return
         if ev.button == 9:
             self.pause()
+        if self.won and ev.button in (0, 1):
+            self.next_building()
+        if self.game_finished and ev.button == 8:
+            self.exit_game()
         if self.is_paused():
             return 0
         if ev.button == 8:
@@ -450,7 +524,7 @@ class Game(Scene):
             self.exit_game()
 
     def handle_joyaxismotion(self, ev):
-        if self.is_paused() or self.demo_mode:
+        if self._state == "loading" or self.is_paused() or self.demo_mode:
             return 0
         if ev.axis == 3 and ev.value < -0.2:
             self.player.move('up_right', stage = self.escenario.escenario)

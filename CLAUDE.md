@@ -19,7 +19,7 @@ python -m freeclimber.tests.test_engine
 # Single test
 python -c "import freeclimber.tests.test_engine as t; t.test_collision()"
 
-# Settings, options screen, day cycle and minimap (uses a temporary settings file)
+# Settings, menus, records, day cycle, minimap and victory (uses a temporary settings file)
 python -m freeclimber.tests.test_settings
 
 # Ignore a saved fullscreen mode
@@ -36,7 +36,9 @@ The version is duplicated in `pyproject.toml` and `config.py` (`VERSION`); bump 
 
 ```
 Intro -> Menu <-> Options
-         Menu <-> Game
+         Menu <-> RecordsScreen
+         Menu <-> Game (high score -> EnterInitials -> RecordsScreen)
+         Game -> Game (roof reached: next building)
          Menu -> quit
 ```
 
@@ -44,7 +46,7 @@ After 40 s idle, `Menu` launches `Game` with `demo_mode = True` (AI in `Climber.
 
 ### Settings and resolution
 
-`config.py` holds the shared `settings` object (volume, difficulty, levels, screen mode, size), loaded from the per-user `settings.json` (`$XDG_CONFIG_HOME/freeclimber/`, `%APPDATA%` on Windows) and edited by the `Options` scene. Read values through `settings.x` when needed; never copy them to module or class constants, they change at runtime. Use `play_music()` / `fade_music()` instead of `pygame.mixer.music` directly. `engine/` must not depend on config.
+`config.py` holds the shared `settings` object (volume, difficulty, screen mode, size, initials), loaded from the per-user `settings.json` (`$XDG_CONFIG_HOME/freeclimber/`, `%APPDATA%` on Windows) and edited by the `Options` scene. Read values through `settings.x` when needed; never copy them to module or class constants, they change at runtime. Use `play_music()` / `fade_music()` instead of `pygame.mixer.music` directly. `engine/` must not depend on config.
 
 `get_game_resolution()` returns a shared **mutable list**, bound as `SELECTED_RESOLUTION` in each module. `apply_screen_mode()` (`options.py`) mutates it in place at startup and when the screen options change, keeping the same window and renderer. Never copy or rebind it, and don't derive module/class-level constants from it; compute sizes in `enter()` / `init()`.
 
@@ -71,6 +73,8 @@ Reimplements the subset of the pygext API the game uses, on top of `pygame._sdl2
 - Climber animations are discovered by filename glob (`data/images/climber/<sex>/*_<movement>_*.png`), so sprite names matter.
 
 - `Daylight` (`daylight.py`) turns the highest floor reached into the time of day: it crossfades `tile.jpg` / `tile_sunset.jpg` / `tile_night.jpg`, tints the scenery layers by setting `entity.color`, and tells each `MetaWindow` when its light goes on (`light_hour`). The climber and items stay untinted on purpose. City lights live in their own `city_lights` layer and must scroll together with `city`.
+- `records.py` holds the top ten (`records.json`, next to the settings) and its two screens. `Game.exit_game()` decides whether a game counts.
+- A run chains buildings: each one is a new `Game` scene with `building + 1` and `carry` (score, lifes, floors climbed). `Game` computes the height, `Stage` the facade paint and its own `dif` (use `self.dif` there, not `settings.dif`). Only running out of lives, or leaving, ends a run.
 - `MiniMap` (`minimap.py`) is drawn from the actual `Stage` grid.
 
 ### Legacy code

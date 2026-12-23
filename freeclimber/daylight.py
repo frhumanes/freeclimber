@@ -89,5 +89,9 @@ class Daylight:
         for e in layer("city_lights"):
             e.alpha = lights
         stage = self.scene.escenario
+        painted = tuple(a * b // 255 for a, b in zip(facade, stage.paint))
+        for e in layer("building"):
+            if e is not stage.ground:
+                e.color = painted
         stage.ground.bin.color = stage.ground.banco.color = facade
         stage.set_daylight(self.progress, dark_room)

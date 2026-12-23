@@ -27,7 +27,7 @@ class MiniMap:
         self._cell = max(6, H * 2 // 105)
         self._area_h = H                     # 2x of half the screen height
         self._pad = self._cell * 2
-        self._highest = None
+        self.highest = None
         self._size = (self.columns * self._cell + 2 * self._pad,
                       self._area_h + 2 * self._pad)
         self._map = Entity(_Bitmap(self._draw(0)))
@@ -74,9 +74,9 @@ class MiniMap:
 
     def follow(self, player):
         """Glide to the player's cell; paint the floors already climbed."""
-        if self._highest is None or player.level > self._highest:
-            self._highest = player.level
-            self._map.shape = _Bitmap(self._draw(self._highest))
+        if self.highest is None or player.level > self.highest:
+            self.highest = player.level
+            self._map.shape = _Bitmap(self._draw(self.highest))
             self._map._texture_dirty = True
         row = self.floors - player.level + 0.5
         x = self._map.left + (self._pad

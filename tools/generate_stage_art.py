@@ -1024,8 +1024,8 @@ def titles():
     gold = (GOLD, GOLD_D, "#fff6c2")
     red = (RED, RED_D, "#ffb0a4")
     white = ("#ffffff", "#b9bdd0", "#ffffff")
-    # GANADOR es blanco: el juego lo tiñe con el color del jugador
-    save(shadow(lettering(1024, 400, word("GANADOR", 512, 200, 160, 14, white,
+    # El rótulo de victoria es blanco: el juego lo tiñe con el color del jugador
+    save(shadow(lettering(1024, 400, word("¡CIMA!", 512, 200, 160, 14, white,
                                           3, 1.5)), -9, 7, 5),
          os.path.join(COMMON, "winner.png"))
     save(shadow(lettering(1024, 400, word("GAME OVER", 512, 200, 144, 14, red,

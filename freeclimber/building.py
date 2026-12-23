@@ -642,7 +642,14 @@ class Bomb(Entity):
 
 class Stage:
 
-    def __init__(self, dim, theme="default"):
+    # Facade paint of each building; the first keeps the brick color
+    PAINTS = ((255, 255, 255), (205, 235, 255), (225, 255, 205),
+              (255, 225, 255), (255, 240, 170))
+
+    def __init__(self, dim, theme="default", building=1):
+        self.paint = self.PAINTS[(building - 1) % len(self.PAINTS)]
+        # Obstacles, closing windows and falling plants get more frequent
+        self.dif = min(4, settings.dif + 0.2*(building - 1))
         self.escenario = []
         self.dim = dim
         self.theme = theme
@@ -784,7 +791,7 @@ class Stage:
                     if j == self.dim[0]-1:
                         floor.append(9)
                     else:
-                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*(24//settings.dif)):
+                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*int(24/self.dif)):
                             floor.append(0)
                             no_mas_obstaculos = True
                         else:
@@ -793,7 +800,7 @@ class Stage:
                     if j == 0:
                         floor.append(4)
                     else:
-                        if not no_mas_obstaculos and 2 <= i <= self.dim[1]-4 and not randint(self.dim[1]*(12//settings.dif)):
+                        if not no_mas_obstaculos and 2 <= i <= self.dim[1]-4 and not randint(self.dim[1]*int(12/self.dif)):
                             floor.append(0)
                             no_mas_obstaculos = True
                         else:
@@ -807,7 +814,7 @@ class Stage:
                     if j == 0:
                         floor.append(4)
                     else:
-                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*(12//settings.dif)):
+                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*int(12/self.dif)):
                             floor.append(0)
                             no_mas_obstaculos = True
                         else:
@@ -834,9 +841,9 @@ class Stage:
         for p in self.escenario:
             for e in p:
                 if isinstance(e, MetaWindow) and (e.y > 0 and e.y < SELECTED_RESOLUTION[1]):
-                    if (e.x == x and not randint(0,250) or not randint(0,2700//settings.dif)): # random close window
+                    if (e.x == x and not randint(0,250) or not randint(0,int(2700/self.dif))): # random close window
                         e.close_window(True)
-                    elif 'item' in e.entities and isinstance(e.entities['item'], Plant) and e.x == x and not randint(0,300//settings.dif):
+                    elif 'item' in e.entities and isinstance(e.entities['item'], Plant) and e.x == x and not randint(0,int(300/self.dif)):
                         e.entities['item'].activate()
                     if not randint(0,2000):
                         e.switch_light(self.progress)

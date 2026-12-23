@@ -21,7 +21,7 @@ from time import time
 import pygame
 pygame.mixer.pre_init(44100, -16, 2, 3702)
 
-VERSION = '0.11.1'
+VERSION = '0.12.0'
 
 import gettext
 
@@ -62,8 +62,8 @@ def _detect_detail(w, h, aspect):
     return "low"
 
 
-def _settings_path():
-    """Per-user settings file (outside the package, it may be read-only)."""
+def user_file(name):
+    """Path of a per-user file (the package folder may be read-only)."""
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
     elif sys.platform == "darwin":
@@ -71,7 +71,28 @@ def _settings_path():
     else:
         base = (os.environ.get("XDG_CONFIG_HOME")
                 or os.path.expanduser("~/.config"))
-    return os.path.join(base, "freeclimber", "settings.json")
+    return os.path.join(base, "freeclimber", name)
+
+
+def read_json(path):
+    """Parsed contents of *path*, or None if missing or damaged."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path, data):
+    """Replace *path* in one step, so a crash cannot leave it half written."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        formatExceptionInfo()
 
 
 class Settings:
@@ -83,14 +104,13 @@ class Settings:
 
     DIFFICULTIES = ("easy", "normal", "hard")
     SCREENS = ("window", "fill", "bars")
-    MIN_LEVELS, MAX_LEVELS = 10, 100
 
     def __init__(self, path=None):
-        self.path = path or _settings_path()
+        self.path = path or user_file("settings.json")
         self.volume = 50
         self.difficulty = "normal"
-        self.levels = 25
         self.screen = "window"
+        self.initials = "AAA"
         self.size = None            # (w, h); None = best fit for the monitor
         self.load()
 
@@ -101,11 +121,7 @@ class Settings:
 
     def load(self):
         """Read the file, ignoring missing or invalid values one by one."""
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return
+        data = read_json(self.path)
         if not isinstance(data, dict):
             return
 
@@ -114,26 +130,22 @@ class Settings:
             if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi:
                 setattr(self, key, v)
         number("volume", 0, 100)
-        number("levels", self.MIN_LEVELS, self.MAX_LEVELS)
         if data.get("difficulty") in self.DIFFICULTIES:
             self.difficulty = data["difficulty"]
         if data.get("screen") in self.SCREENS:
             self.screen = data["screen"]
+        initials = data.get("initials")
+        if (isinstance(initials, str) and len(initials) == 3
+                and initials.isalnum() and initials == initials.upper()):
+            self.initials = initials
         size = data.get("size")
         if isinstance(size, list) and tuple(size) in self.sizes():
             self.size = tuple(size)
 
     def save(self):
         data = {k: getattr(self, k) for k in
-                ("volume", "difficulty", "levels", "screen", "size")}
-        try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
-            os.replace(tmp, self.path)
-        except OSError:
-            formatExceptionInfo()
+                ("volume", "difficulty", "screen", "size", "initials")}
+        write_json(self.path, data)
 
     @property
     def dif(self):

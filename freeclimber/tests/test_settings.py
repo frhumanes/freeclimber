@@ -20,14 +20,13 @@ def _path(name):
 
 def test_roundtrip():
     s = Settings(_path("a"))
-    assert (s.volume, s.difficulty, s.levels, s.screen) == (
-        50, "normal", 25, "window")
-    s.volume, s.difficulty, s.levels = 0, "hard", 40
+    assert (s.volume, s.difficulty, s.screen) == (50, "normal", "window")
+    s.volume, s.difficulty = 0, "hard"
     s.screen, s.size = "bars", (1280, 720)
     s.save()
     t = Settings(_path("a"))
-    assert (t.volume, t.difficulty, t.levels, t.screen, t.size) == (
-        0, "hard", 40, "bars", (1280, 720))
+    assert (t.volume, t.difficulty, t.screen, t.size) == (
+        0, "hard", "bars", (1280, 720))
     assert t.dif == 3
     assert t.aspect == "16:9"
     print("  [OK] Settings round trip")
@@ -36,14 +35,14 @@ def test_roundtrip():
 def test_bad_files():
     path = _path("b")
     os.makedirs(os.path.dirname(path))
-    bad = {"volume": 900, "levels": True, "difficulty": [], "screen": "x",
+    bad = {"volume": 900, "difficulty": [], "screen": "x",
            "size": [1, 2]}
     for text in ("", "{", "[]", json.dumps(bad)):
         with open(path, "w") as f:
             f.write(text)
         s = Settings(path)
-        assert (s.volume, s.difficulty, s.levels, s.screen, s.size) == (
-            50, "normal", 25, "window", None), text
+        assert (s.volume, s.difficulty, s.screen, s.size) == (
+            50, "normal", "window", None), text
     with open(path, "w") as f:
         json.dump(dict(bad, volume=70), f)
     assert Settings(path).volume == 70  # valid values survive bad ones
@@ -83,7 +82,7 @@ def test_options_screen():
     options.navigate(0, 1)
     options.navigate(1, 0)
     assert settings.difficulty == "hard"
-    options.navigate(0, 3)
+    options.navigate(0, 2)
     options.navigate(1, 0)
     assert settings.size == (1280, 1024)
     shared = get_game_resolution()
@@ -100,8 +99,9 @@ def test_options_screen():
 
 def test_game_day():
     from freeclimber.game import Game
-    settings.levels = 12
-    game = _enter(Game())
+    game = Game()
+    game.floors = 12
+    _enter(game)
     for _ in range(10):
         game.state_loading_realtick()
     game.timer.cancel()
@@ -134,10 +134,11 @@ def test_game_day():
 def test_victory():
     from freeclimber.engine import director
     from freeclimber.game import Game
-    settings.levels = 12
     H = get_game_resolution()[1]
     for start in (0.3, 0.75):               # highest and lowest arrival
-        game = _enter(Game())
+        game = Game()
+        game.floors = 12
+        _enter(game)
         for _ in range(10):
             game.state_loading_realtick()
         game.timer.cancel()
@@ -165,6 +166,151 @@ def test_victory():
     print("  [OK] Victory scene")
 
 
+def _entry(score, name="AAA"):
+    return {"name": name, "score": score, "building": 1, "floor": 3,
+            "difficulty": "normal"}
+
+
+def test_records():
+    from freeclimber.records import Records
+    path = _path("r")
+    r = Records(path)
+    assert not r.qualifies(0) and not r.qualifies(-200) and r.qualifies(50)
+    for i in range(10):
+        r.add(_entry(100 * (i + 1)))
+    assert not r.qualifies(100)             # a tie does not enter
+    assert r.add(_entry(550, "ÑU1")) == 5
+    assert len(r.entries) == 10 and r.entries[-1]["score"] == 200
+    assert Records(path).entries == r.entries
+    assert r.add(_entry(550, "NEW")) == 6   # below the older one
+    with open(path, "w") as f:
+        json.dump([_entry(10), {"name": "X"}, 3, _entry(20)], f)
+    assert [e["score"] for e in Records(path).entries] == [20, 10]
+    print("  [OK] Records table")
+
+
+def _finish_game(demo, score):
+    """Play a game to its end and return the scene that comes next."""
+    from freeclimber.engine import director
+    from freeclimber.game import Game
+    from freeclimber.menu import Menu
+    menu = Menu()
+    game = Game(previous_scene=menu)
+    game.demo_mode = demo
+    _enter(game)
+    for _ in range(10):
+        game.state_loading_realtick()
+    game.timer.cancel()
+    game.secs = []
+    game.player.score = score
+    game.player.lifes = 0
+    game.end_game()
+    game.demo_mode = False                  # as when a key is pressed
+    game.exit_game()
+    scene, director._next_scene = director._next_scene, None
+    return scene, menu
+
+
+def test_record_flow():
+    import pygame
+    from types import SimpleNamespace
+    from freeclimber.engine import director
+    from freeclimber.records import EnterInitials, RecordsScreen, records
+    scene, menu = _finish_game(demo=True, score=900)
+    assert scene is menu
+    scene, menu = _finish_game(demo=False, score=0)
+    assert scene is menu
+    scene, menu = _finish_game(demo=False, score=900)
+    assert isinstance(scene, EnterInitials)
+    _enter(scene)
+
+    def key(k, char=""):
+        scene.handle_keydown(SimpleNamespace(key=k, unicode=char))
+    key(pygame.K_w, "w")
+    key(pygame.K_s, "s")
+    key(pygame.K_DOWN)
+    assert scene._letters == ["W", "S", "B"]
+    key(pygame.K_RETURN, "\r")
+    key(pygame.K_RETURN, "\r")              # a second press adds nothing
+    assert [(e["name"], e["score"]) for e in records.entries] == [("WSB", 900)]
+    assert Settings(settings.path).initials == "WSB"
+    table = director._next_scene
+    director._next_scene = None
+    assert isinstance(table, RecordsScreen) and table.highlight == 0
+    _enter(table)._back()
+    assert director._next_scene is menu
+    director._next_scene = None
+    print("  [OK] Record flow")
+
+
+def test_chained_buildings():
+    from types import SimpleNamespace
+    import pygame
+    from freeclimber.engine import director
+    from freeclimber.game import Game
+    from freeclimber.menu import Menu
+    from freeclimber.records import EnterInitials
+
+    def load(game):
+        _enter(game)
+        game.handle_keydown(esc)            # ignored while loading
+        assert director._next_scene is None
+        for _ in range(10):
+            game.state_loading_realtick()
+        game.timer.cancel()
+        game.secs = []
+        return game
+
+    def run(secs):
+        for _ in range(int(secs * 60)):
+            director.reactor.tick(1 / 60)
+        scene, director._next_scene = director._next_scene, None
+        return scene
+    esc = SimpleNamespace(key=pygame.K_ESCAPE, unicode="")
+    enter = SimpleNamespace(key=pygame.K_RETURN, unicode="")
+    menu = Menu()
+    game = load(Game(previous_scene=menu))
+    assert game.floors == 15
+    game.exit_game()                        # abandoned in the first one
+    assert run(0) is menu
+    difficulty = game.escenario.dif
+
+    player = game.player
+    player.score, player.lifes, player.level = 700, 1, 15
+    color = player.color_player
+    game.end_game()
+    assert game.won and player.score == 1700
+    second = run(14)                        # goes on by itself
+    assert isinstance(second, Game) and second.building == 2
+    load(second)
+    player = second.player
+    assert (player.score, player.lifes, player.color_player) == (
+        1700, 1, color)
+    assert second.floors == len(second.escenario.escenario) == 20
+    assert second.escenario.dif > difficulty
+    assert second.daylight.progress == 0
+    player.level = 20
+    second.end_game()
+    second.handle_keydown(enter)
+    second.handle_keydown(enter)
+    third = run(1)
+    assert third.building == 3
+    load(third)
+    third.exit_game()                       # abandoned later: it counts
+    scene = run(0)
+    assert isinstance(scene, EnterInitials)
+    assert scene.entry["score"] == 1700 + 2000
+    assert (scene.entry["building"], scene.entry["floor"]) == (
+        3, 14 + 19 + third.minimap.highest - 1)
+
+    third.player.level, third.player.lifes = third.floors, 0
+    third.end_game()                        # no lives left on the roof
+    assert not third.won
+    director.reactor.clear()
+    assert Game(building=99).floors == Game.MAX_FLOORS
+    print("  [OK] Chained buildings")
+
+
 if __name__ == "__main__":
     print("Game tests:")
     test_roundtrip()
@@ -173,4 +319,7 @@ if __name__ == "__main__":
     test_options_screen()
     test_game_day()
     test_victory()
+    test_records()
+    test_record_flow()
+    test_chained_buildings()
     print("\nAll tests passed!")

@@ -7,6 +7,7 @@ from pygame.locals import *
 from .engine import *
 from .config import *
 from .options import Options, PadNavigation
+from .records import RecordsScreen
 
 SELECTED_RESOLUTION = get_game_resolution()
 
@@ -44,7 +45,7 @@ class Menu(PadNavigation, Scene):
 
     def init(self, **kw):
         self._selected = 0
-        self._options = ["EMPEZAR", "OPCIONES", "SALIR"]
+        self._options = ["EMPEZAR", "OPCIONES", "RÉCORDS", "SALIR"]
         self._idle_timer = None
         self._demo_timer = None
 
@@ -89,19 +90,23 @@ class Menu(PadNavigation, Scene):
                         scale=title_scale, alpha=0).place("animation")
         self._title.do(AlphaFade(255, 3.0))
 
-        # Options inline: EMPEZAR    OPCIONES    SALIR
-        opt_size = W // 24
+        # Options inline, with even gaps
+        opt_size = W // 26
         self._opt_entities = []
         cy = int(H * 0.92)
-        gap = int(W * 0.27)
-        positions = [W // 2 - gap, W // 2, W // 2 + gap]
         for i, label in enumerate(self._options):
             color = _COLOR_SELECTED if i == self._selected else _COLOR_IDLE
             font = GLFont((UI_FONT, opt_size), color, UI_INK)
             te = TextEntity(font, label)
-            te.set(centerx=positions[i], centery=cy, alpha=0).place("ui")
+            te.set(centery=cy, alpha=0).place("ui")
             te.do(Delay(1.0) + AlphaFade(255, 1.0))
             self._opt_entities.append(te)
+        widths = [te.width for te in self._opt_entities]
+        gap = min(W * 0.07, (W * 0.96 - sum(widths)) / (len(widths) - 1))
+        x = (W - sum(widths) - gap * (len(widths) - 1)) / 2
+        for te, width in zip(self._opt_entities, widths):
+            te.left = x
+            x += width + gap
 
         # Idle timer → demo
         self._reset_idle_timer()
@@ -148,7 +153,7 @@ class Menu(PadNavigation, Scene):
     # ------------------------------------------------------------------
 
     def _update_colors(self):
-        opt_size = SELECTED_RESOLUTION[0] // 24
+        opt_size = SELECTED_RESOLUTION[0] // 26
         for i, te in enumerate(self._opt_entities):
             color = _COLOR_SELECTED if i == self._selected else _COLOR_IDLE
             font = GLFont((UI_FONT, opt_size), color, UI_INK)
@@ -170,6 +175,9 @@ class Menu(PadNavigation, Scene):
         elif self._selected == 1:
             play_audio('ok.ogg', 0.75)
             director.set_scene(Options(previous_scene=self))
+        elif self._selected == 2:
+            play_audio('ok.ogg', 0.75)
+            director.set_scene(RecordsScreen(previous_scene=self))
         else:
             self._quit()
 

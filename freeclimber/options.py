@@ -46,7 +46,7 @@ def _cycle(values, current, step):
 
 class Options(PadNavigation, Scene):
 
-    _DIFFICULTY_NAMES = {"easy": "Fácil", "normal": "Normal",
+    DIFFICULTY_NAMES = {"easy": "Fácil", "normal": "Normal",
                          "hard": "Difícil"}
     _SCREEN_NAMES = {"window": "Ventana", "fill": "Completa",
                      "bars": "Completa con franjas"}
@@ -57,7 +57,6 @@ class Options(PadNavigation, Scene):
         self._rows = (
             ("Volumen", self._volume_text, self._change_volume),
             ("Dificultad", self._difficulty_text, self._change_difficulty),
-            ("Plantas", self._levels_text, self._change_levels),
             ("Pantalla", self._screen_text, self._change_screen),
             ("Tamaño", self._size_text, self._change_size),
             ("VOLVER", None, None),
@@ -89,7 +88,7 @@ class Options(PadNavigation, Scene):
         self._labels = []
         self._values = []
         for i, (label, _, _) in enumerate(self._rows):
-            y = panel.top + panel.height * (0.2 + 0.12 * i)
+            y = panel.top + panel.height * (0.21 + 0.145 * i)
             name = TextEntity(self._font(i), label).set(centery=y)
             value = TextEntity(self._font(i), "").set(centery=y)
             self._labels.append(name.place("ui"))
@@ -134,19 +133,11 @@ class Options(PadNavigation, Scene):
             formatExceptionInfo()
 
     def _difficulty_text(self):
-        return self._DIFFICULTY_NAMES[settings.difficulty]
+        return self.DIFFICULTY_NAMES[settings.difficulty]
 
     def _change_difficulty(self, step):
         settings.difficulty = _cycle(settings.DIFFICULTIES,
                                      settings.difficulty, step)
-
-    def _levels_text(self):
-        return "%d" % settings.levels
-
-    def _change_levels(self, step):
-        settings.levels = max(settings.MIN_LEVELS,
-                              min(settings.MAX_LEVELS,
-                                  settings.levels + 5 * step))
 
     def _screen_text(self):
         return self._SCREEN_NAMES[settings.screen]
