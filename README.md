@@ -17,6 +17,9 @@ pip install -e .
 ## Ejecucion
 
 ```bash
+# Lanzador (Linux): la primera vez instala lo necesario en .venv
+./jugar.sh
+
 # Mediante entry point
 freeclimber
 
