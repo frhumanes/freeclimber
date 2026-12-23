@@ -20,6 +20,35 @@ class _Bitmap:
         self.hotspot = hotspot
         # Compatibility stub — game code checks this
         self._listid = True
+        # Reduced copies: _mips[n] is the surface at 1/2**n size
+        self._mips = [surface]
+
+    def mip_level(self, scale):
+        """Smallest halved copy that is still >= the size drawn at *scale*."""
+        level = 0
+        size = min(self.width, self.height)
+        while scale <= 0.5 and size >= 4:
+            scale *= 2
+            size //= 2
+            level += 1
+        return level
+
+    def get_mip(self, level):
+        """Return the surface halved *level* times (built once, cached).
+
+        Drawing a large sprite at a small scale skips source pixels and
+        breaks thin outlines; starting from a close-sized copy avoids it.
+        """
+        while len(self._mips) <= level:
+            prev = self._mips[-1]
+            if prev.get_bitsize() < 24:
+                rgba = pygame.Surface(prev.get_size(), pygame.SRCALPHA, 32)
+                rgba.blit(prev, (0, 0))
+                prev = rgba
+            size = (max(1, prev.get_width() // 2),
+                    max(1, prev.get_height() // 2))
+            self._mips.append(pygame.transform.smoothscale(prev, size))
+        return self._mips[level]
 
     def compile(self):
         """No-op kept for API compatibility."""

@@ -120,6 +120,9 @@ class StaticLayer:
             from pygame._sdl2.video import Texture
             w, h = renderer.get_viewport().size
             tex = Texture(renderer, (w, h), target=True)
+            # Target textures default to no blending: empty areas would be
+            # drawn as opaque black over screen.clear_color
+            tex.blend_mode = pygame.BLENDMODE_BLEND
             # Render to texture
             old_target = renderer.target
             renderer.target = tex

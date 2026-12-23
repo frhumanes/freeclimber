@@ -31,6 +31,7 @@ class Entity(Node):
         self.shape = None           # _Bitmap or None
         self._texture = None        # pygame._sdl2 Texture (lazy)
         self._texture_dirty = True  # need to (re)create texture
+        self._mip_level = 0         # reduced copy the texture was made from
         self._base_width = 1
         self._base_height = 1
 
@@ -172,8 +173,12 @@ class Entity(Node):
             return
         try:
             from pygame._sdl2.video import Texture
-            surf = self.shape.surface
+            self._mip_level = self.shape.mip_level(self.scale)
+            surf = self.shape.get_mip(self._mip_level)
             self._texture = Texture.from_surface(renderer, surf)
+            # Images without alpha channel default to no blending, which
+            # makes them ignore self.alpha (fades, pause overlay)
+            self._texture.blend_mode = pygame.BLENDMODE_BLEND
             self._base_width = self.shape.width
             self._base_height = self.shape.height
         except Exception:
@@ -185,7 +190,8 @@ class Entity(Node):
             return
         if self.shape is None:
             return
-        if self._texture is None or self._texture_dirty:
+        if (self._texture is None or self._texture_dirty
+                or self.shape.mip_level(self.scale) != self._mip_level):
             self._ensure_texture(renderer)
         if self._texture is None:
             return

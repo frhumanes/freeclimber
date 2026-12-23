@@ -1,5 +1,7 @@
 """Director singleton, Ticker, Reactor, Screen — game loop."""
 
+import os
+
 import pygame
 from .scene import Scene
 
@@ -117,6 +119,9 @@ class Screen:
         fill mode).
         """
         pygame.init()
+
+        # Linear filtering for scaled sprites (SDL defaults to nearest)
+        os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "1")
 
         from pygame._sdl2.video import Window, Renderer
         if fullscreen:

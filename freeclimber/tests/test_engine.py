@@ -208,6 +208,10 @@ def test_glfont():
     assert bmp is not None
     assert bmp.width > 0
     assert bmp.height > 0
+
+    outlined = GLFont((None, 16), (255, 255, 255), (0, 0, 0)).render("Test")
+    assert outlined.width > bmp.width
+    assert outlined.height > bmp.height
     print("  [OK] GLFont")
 
 
@@ -265,6 +269,21 @@ def test_resources():
     print("  [OK] Resources")
 
 
+def test_mipmaps():
+    from freeclimber.engine.resources import _Bitmap
+
+    bmp = _Bitmap(pygame.Surface((256, 224), pygame.SRCALPHA))
+    assert bmp.mip_level(1.0) == 0
+    assert bmp.mip_level(0.51) == 0
+    assert bmp.mip_level(0.36) == 1
+    assert bmp.mip_level(0.2) == 2
+    assert bmp.mip_level(0) > 0  # must terminate
+    assert bmp.get_mip(0) is bmp.surface
+    assert bmp.get_mip(2).get_size() == (64, 56)
+    assert (bmp.width, bmp.height) == (256, 224)  # logical size unchanged
+    print("  [OK] Mipmaps")
+
+
 if __name__ == "__main__":
     print("Engine smoke tests:")
     test_imports()
@@ -281,4 +300,5 @@ if __name__ == "__main__":
     test_repeat_action()
     test_random_lazy()
     test_resources()
+    test_mipmaps()
     print("\nAll tests passed!")
