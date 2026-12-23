@@ -14,6 +14,23 @@ class Logo(Entity):
     image = os.path.join(LINUX_GAME_PATH, INTRO_PATH, "fyshon-logo.png")
     layer = "foreground"
 
+    # Tongue frames: 0 hidden, 1 halfway, 2 out, 3 tip up, 4 tip down
+    _FLICK = (1, 2, 3, 4, 3, 4, 2, 1)
+    _FRAME_SECS = 0.07
+
+    def _tongue_frames(self, secs, starts):
+        """Frame sequence lasting *secs* with a flick at each start time."""
+        shapes = [resources.get_bitmap(os.path.join(
+            LINUX_GAME_PATH, INTRO_PATH, "fyshon-logo_%d.png" % i))
+            for i in range(5)]
+        sequence = [0] * int(secs / self._FRAME_SECS)
+        for start in starts:
+            first = int(start / self._FRAME_SECS)
+            for i, frame in enumerate(self._FLICK):
+                if first + i < len(sequence):
+                    sequence[first + i] = frame
+        return [shapes[i] for i in sequence]
+
     def init(self, fadein=2.0, pause=3.0, fadeout=1.5):
         scale = 1
         if self.width > min(SELECTED_RESOLUTION):
@@ -21,6 +38,11 @@ class Logo(Entity):
         self.set(centerx=SELECTED_RESOLUTION[0] // 2, centery=SELECTED_RESOLUTION[1] // 2, scale=scale)
         self.set_alpha(0)
         self.place(Logo.layer)
+        # Must end with the fades: Intro waits until no actions are left
+        total = fadein + pause + fadeout
+        flicks = (fadein * 0.8, fadein + pause * 0.35, fadein + pause * 0.6,
+                  fadein + pause * 0.95)
+        self.do(Animate(self._tongue_frames(total, flicks), secs=total))
         self.do(AlphaFade(255, secs=fadein) + Delay(pause) + AlphaFade(0, secs=fadeout))
 
     def isfinished(self):

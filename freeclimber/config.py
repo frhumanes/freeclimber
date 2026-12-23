@@ -20,7 +20,7 @@ from time import time
 import pygame
 pygame.mixer.pre_init(44100, -16, 2, 3702)
 
-VERSION = '0.9.2'
+VERSION = '0.10.0'
 
 import gettext
 
@@ -34,6 +34,12 @@ _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 LINUX_GAME_PATH = os.path.join(_PACKAGE_DIR, "data")
 INTRO_PATH = os.path.join("images", "intro")
 MUSIC_PATH = os.path.join("music")
+
+# --- On-screen text style (shared by menu, HUD and messages) ---
+UI_FONT = os.path.join(LINUX_GAME_PATH, "fonts", "TUFFY.TTF")
+UI_INK = (43, 26, 30)
+UI_GOLD = (255, 201, 51)
+UI_WHITE = (255, 255, 255)
 
 # --- Resolution tables ---
 RESOLUTIONS = {

@@ -14,8 +14,6 @@ import threading
 
 SELECTED_RESOLUTION = get_game_resolution()
 
-_GPUTEK_FONT = os.path.join(LINUX_GAME_PATH, 'fonts', 'GPUTEKSR.TTF')
-
 ENDMUSICEVENT = USEREVENT + 2
 
 class Game(Scene):
@@ -48,7 +46,7 @@ class Game(Scene):
         self.new_stabile("load")
         self.msgbg = Entity(os.path.join(LINUX_GAME_PATH, 'images','common', 'paused.png'), hotspot=(0,0))
         self.msgbg.set(x=0,y=0,scale=max(SELECTED_RESOLUTION), alpha=220).place('load')
-        self.msg = TextEntity(GLFont((_GPUTEK_FONT, SELECTED_RESOLUTION[0]//20),(255,255,255)), "Cargando...")
+        self.msg = TextEntity(GLFont((UI_FONT, SELECTED_RESOLUTION[0]//20), UI_WHITE, UI_INK), "Cargando...")
         self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
         if self.demo_mode:
             debug("Modo demostración")
@@ -137,7 +135,7 @@ class Game(Scene):
             self.pausedbg = Entity(os.path.join(LINUX_GAME_PATH, 'images','common', 'paused.png'), hotspot=(0,0))
             self.pausedbg.set(x=0,y=0,scale=max(SELECTED_RESOLUTION), alpha=165).place('pausa')
             self.pausedbg.do(Hide())
-            self.pausedmsg = TextEntity(GLFont((_GPUTEK_FONT, SELECTED_RESOLUTION[0]//10),(255,255,255)), "PAUSA")
+            self.pausedmsg = TextEntity(GLFont((UI_FONT, SELECTED_RESOLUTION[0]//10), UI_GOLD, UI_INK), "PAUSA")
             self.pausedmsg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("pausa")
             self.pausedmsg.do(Hide())
 
@@ -154,7 +152,7 @@ class Game(Scene):
         elif self.i == 7 and self.demo_mode:
             self.msg.set_text("Cargando IA...")
             self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
-            self.mensaje = TextEntity(GLFont((_GPUTEK_FONT, SELECTED_RESOLUTION[0]//24),(255,165,0)), "Modo DEMO")
+            self.mensaje = TextEntity(GLFont((UI_FONT, SELECTED_RESOLUTION[0]//24), UI_GOLD, UI_INK), "Modo DEMO")
             self.mensaje.set(right=SELECTED_RESOLUTION[0]*39//40, bottom=SELECTED_RESOLUTION[1]*39//40).place("info")
             self.mensaje.do(Blink(0.5, 0.25))
             now = pygame.time.get_ticks()

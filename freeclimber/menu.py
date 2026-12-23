@@ -11,17 +11,11 @@ SELECTED_RESOLUTION = get_game_resolution()
 
 _MENU_PATH = os.path.join(LINUX_GAME_PATH, 'images', 'menu')
 _ANIM_PATH = os.path.join(_MENU_PATH, 'animation')
-_FONT_BUNDLED = os.path.join(LINUX_GAME_PATH, 'fonts', 'BASIF.TTF')
-_FONT_SYSTEM = "/usr/share/fonts/truetype/ttf-larabie-deco/baveuse3.ttf"
+_COLOR_SELECTED = UI_GOLD
+_COLOR_IDLE = (205, 195, 225)
 
 DEMO_IDLE_SECS = 40.0
 DEMO_PLAY_SECS = 180.0
-
-
-def _font_spec(size):
-    if os.path.isfile(_FONT_SYSTEM):
-        return (_FONT_SYSTEM, size)
-    return (_FONT_BUNDLED, size)
 
 
 class MenuAnimation(Entity):
@@ -85,6 +79,13 @@ class Menu(Scene):
                      scale=bg_scale, alpha=0).place("bg")
         self._bg.do(AlphaFade(255, 1.0))
 
+        # Ground shadow under the climber's feet
+        shadow = Entity(os.path.join(_MENU_PATH, 'shadow.png'))
+        shadow.set(centerx=W // 2 + int(H * 0.03), centery=int(H * 0.828),
+                   scale=H * 0.3 / shadow._base_width,
+                   alpha=0).place("animation")
+        shadow.do(AlphaFade(255, 1.5))
+
         # Climbing animation (60% of screen height)
         anim_scale = H * 0.6 / 1400.0  # climber sprite is 1400px tall
         self._anim = MenuAnimation(anim_scale=anim_scale)
@@ -104,8 +105,8 @@ class Menu(Scene):
         gap = W // 4
         positions = [W // 2 - gap // 2, W // 2 + gap // 2]
         for i, label in enumerate(self._options):
-            color = (100, 200, 0) if i == self._selected else (80, 80, 80)
-            font = GLFont(_font_spec(opt_size), color)
+            color = _COLOR_SELECTED if i == self._selected else _COLOR_IDLE
+            font = GLFont((UI_FONT, opt_size), color, UI_INK)
             te = TextEntity(font, label)
             te.set(centerx=positions[i], centery=cy, alpha=0).place("ui")
             te.do(Delay(1.0) + AlphaFade(255, 1.0))
@@ -158,8 +159,8 @@ class Menu(Scene):
     def _update_colors(self):
         opt_size = SELECTED_RESOLUTION[0] // 24
         for i, te in enumerate(self._opt_entities):
-            color = (100, 200, 0) if i == self._selected else (80, 80, 80)
-            font = GLFont(_font_spec(opt_size), color)
+            color = _COLOR_SELECTED if i == self._selected else _COLOR_IDLE
+            font = GLFont((UI_FONT, opt_size), color, UI_INK)
             te._font = font
             te.set_text(self._options[i])
 

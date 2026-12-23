@@ -18,8 +18,6 @@ from glob import glob
 from math import ceil, floor
 from base64 import b64encode
 
-_FONT_BOLD = os.path.join(LINUX_GAME_PATH, 'fonts', 'GPUTEKSB.TTF')
-_FONT_LEVEL = os.path.join(LINUX_GAME_PATH, 'fonts', 'BASIF.TTF')
 #import socket
 from .building import Escalable, MetaWindow
 
@@ -87,13 +85,11 @@ class Status(Entity):
         shadow.set(scale = self.escala, centerx=self.x,centery=self.y, alpha = alpha).place('info')
 
         if self.type == 'normal':
-            r,g,b,a = colormap[color_player]
-            invcolor = (255-r, 255-g, 255-b, 192)
-            self.position_font = GLFont((_FONT_BOLD, int(width*0.5)),invcolor)
+            self.position_font = GLFont((UI_FONT, int(width*0.5)), UI_WHITE, UI_INK)
             self.position = TextEntity(self.position_font, "01")
             self.position.set(centerx= self.centerx, centery=self.centery ).place("info")
         elif self.type == 'mini':
-            self.position_font = GLFont((_FONT_BOLD, int(width*0.45)),(225,225,255,192))
+            self.position_font = GLFont((UI_FONT, int(width*0.45)), UI_WHITE, UI_INK)
             self.position = TextEntity(self.position_font, "01")
             self.position.set(left = int(self.right*1.05), centery = self.centery+1).place("info")
         self.place('info')
@@ -176,9 +172,9 @@ class LifeBoard(Entity):
             self.escala = float(width)/self.width
         self.set(x=x, y=y, scale=self.escala)
         self.marco = Entity(os.path.join(LINUX_GAME_PATH, 'images','common', 'status.png'))
-        self.marco.set(centerx=self.right, centery=self.centery, scale=self.escala*1.1,alpha=190).place(LifeBoard.layer)
+        self.marco.set(centerx=self.right, centery=self.centery, scale=self.escala*1.1).place(LifeBoard.layer)
         self.place(LifeBoard.layer)
-        self.lifeboard = TextEntity(GLFont((_FONT_BOLD, self.width//2),(255,0,0)), "x %d" % self.num)
+        self.lifeboard = TextEntity(GLFont((UI_FONT, self.width//2), UI_WHITE, UI_INK), "x %d" % self.num)
         self.lifeboard.set(centerx= self.right+self.width//3, centery = self.centery).place(LifeBoard.layer)
 
     def set_lifes(self, num):
@@ -324,20 +320,15 @@ class Climber(Entity):
                 self.set(alpha=128)
             #self.do(AlphaFade(160,0.5))
         else:
-            score_font = GLFont((_FONT_BOLD, self.width//3),(225,225,30))
-            shadow_font = GLFont((_FONT_BOLD, self.width//3),(0,0,0,160))
-            position_font = GLFont((_FONT_LEVEL, int(self.width*0.65)),(255,255,255))
+            score_font = GLFont((UI_FONT, self.width//3), UI_GOLD, UI_INK)
 
             self.scoreboard = TextEntity(score_font, "0")
-            self.scoreshadow = TextEntity(shadow_font, "0")
             self.scoremarco = Entity(os.path.join(LINUX_GAME_PATH, 'images','common', 'status.png'))
 
             self.scoremarco.place('info')
-            self.scoreshadow.place("info")
             self.scoreboard.set(right= SELECTED_RESOLUTION[0]*20//21, centery = self.scoreboard.height).place("info")
-            self.scoremarco.set(scale=self.scoreboard.height/float(self.scoremarco.height/1.7),alpha=190)
+            self.scoremarco.set(scale=self.scoreboard.height/float(self.scoremarco.height/1.7))
             self.scoremarco.set(right=SELECTED_RESOLUTION[0], centery=self.scoreboard.centery)
-            self.scoreshadow.set(x= self.scoreboard.x+2, y = self.scoreboard.y+2)
 
             self.lifeboard = LifeBoard(x = SELECTED_RESOLUTION[0]-self.width*1.0, y = self.scoreboard.bottom+self.scoreboard.height, width = int(self.width*0.55))
 
@@ -378,8 +369,6 @@ class Climber(Entity):
         #self.level.set(centerx=SELECTED_RESOLUTION[0]/12)
         self.scoreboard.set_text("%d" % self.score)
         self.scoreboard.set(centerx = self.scoremarco.centerx)
-        self.scoreshadow.set_text("%d" % self.score)
-        self.scoreshadow.set(x = self.scoreboard.x + 2)
         self.levelboard.set_status(self.level)
         self.lifeboard.set_lifes(self.lifes)
 
