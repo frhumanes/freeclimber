@@ -954,7 +954,7 @@ def hero():
 # Rótulos, menú y marcador
 # ---------------------------------------------------------------------------
 
-def lettering(w, h, letters, bold=.075, ink=.075):
+def lettering(w, h, letters, bold=.034, ink=.06):
     """Rótulo cel. letters: (texto, x, y, cuerpo, giro, color, sombra, luz)
     con (x, y) en el centro de cada letra."""
     k = 1 if letters[0][3] > 250 else 2     # las letras enormes ya salen finas
@@ -997,16 +997,25 @@ def lettering(w, h, letters, bold=.075, ink=.075):
     return im.resize((w, h), Image.BOX)
 
 
+def advances(f, text, sizes, gap):
+    """Ancho de avance de cada letra con el kerning propio de la fuente."""
+    res = []
+    for i, (c, s) in enumerate(zip(text, sizes)):
+        nxt = text[i + 1:i + 2]
+        res.append((f.getlength(c + nxt) - f.getlength(nxt)) * s / 200 + gap)
+    return res
+
+
 def word(text, cx, cy, size, gap, color, wave=0, tilt=0):
     """Reparte las letras centradas en cx, con ligero vaivén."""
     f = ImageFont.truetype(FONT, 200)
-    ws = [f.getlength(c) * size / 200 + gap for c in text]
-    x = cx - sum(ws) / 2
+    ws = advances(f, text, [size] * len(text), gap)
+    x = cx - (sum(ws) - gap) / 2
     res = []
     for i, (c, lw) in enumerate(zip(text, ws)):
         if c != " ":
             s = -1 if i % 2 else 1
-            res.append((c, x + lw / 2, cy + s * wave, size, s * tilt) + color)
+            res.append((c, x + (lw - gap) / 2, cy + s * wave, size, s * tilt) + color)
         x += lw
     return res
 
@@ -1016,32 +1025,34 @@ def titles():
     red = (RED, RED_D, "#ffb0a4")
     white = ("#ffffff", "#b9bdd0", "#ffffff")
     # GANADOR es blanco: el juego lo tiñe con el color del jugador
-    save(shadow(lettering(1024, 400, word("GANADOR", 512, 200, 150, 26, white,
-                                          7, 4)), -9, 7, 5),
+    save(shadow(lettering(1024, 400, word("GANADOR", 512, 200, 160, 14, white,
+                                          3, 1.5)), -9, 7, 5),
          os.path.join(COMMON, "winner.png"))
-    save(shadow(lettering(1024, 400, word("GAME OVER", 512, 200, 142, 22, red,
-                                          7, 4)), -9, 7, 5),
+    save(shadow(lettering(1024, 400, word("GAME OVER", 512, 200, 144, 14, red,
+                                          3, 1.5)), -9, 7, 5),
          os.path.join(COMMON, "gameover.png"))
     for n, c in ((3, red), (2, gold),
                  (1, (LEAF, LEAF_D, "#d6f7b8"))):
         save(shadow(lettering(800, 800, word(str(n), 400, 400, 480, 0, c, 0, 6)),
                     -16, 12, 9), os.path.join(COMMON, "%d.png" % n))
-    save(shadow(lettering(800, 674, word("¡YA!", 400, 337, 330, 34, gold, 10,
-                                         5), .045, .06), -14, 10, 8),
+    save(shadow(lettering(800, 674, word("¡YA!", 400, 337, 340, 32, gold, 6,
+                                         3)), -14, 10, 8),
          os.path.join(COMMON, "0.png"))
 
     # logotipo: las letras escalan alternando y una cima hace de tilde
     letters = []
     f = ImageFont.truetype(FONT, 200)
     txt = "FREECLIMBER"
-    sizes = [136] + [104] * 9 + [136]
+    sizes = [134] + [106] * 9 + [134]
     cols = [red if i < 4 else gold for i in range(11)]
-    ws = [f.getlength(c) * s / 200 + 17 for c, s in zip(txt, sizes)]
-    x = 450 - sum(ws) / 2
+    gap = 11
+    ws = advances(f, txt, sizes, gap)
+    x = 450 - (sum(ws) - gap) / 2
     for i, (c, s, lw) in enumerate(zip(txt, sizes, ws)):
         t = (i - 5) / 5
-        y = 112 + 12 * t * t - 6 + (5 if i % 2 else -5)
-        letters.append((c, x + lw / 2, y, s, -3 * t + (3 if i % 2 else -3))
+        y = 112 + 12 * t * t - 6 + (3 if i % 2 else -3)
+        letters.append((c, x + (lw - gap) / 2, y, s,
+                        -2 * t + (1.5 if i % 2 else -1.5))
                        + cols[i])
         x += lw
     save(shadow(lettering(900, 220, letters), -7, 6, 4),
@@ -1244,7 +1255,8 @@ def furniture():
 # Cielo, nubes y ciudad (contornos más suaves: perspectiva atmosférica)
 # ---------------------------------------------------------------------------
 
-def cloud_art(a, w, h, seed, line="#6f92cf", lw=3.0, alpha=1.0):
+def cloud_art(a, w, h, seed, line="#6f92cf", lw=3.0,
+              pal=("#a9c6f0", "#b9d1f5", "#dfebfd", "#ffffff")):
     r = random.Random(seed)
     m = 8
     base = h - m - h * .16
@@ -1274,14 +1286,14 @@ def cloud_art(a, w, h, seed, line="#6f92cf", lw=3.0, alpha=1.0):
         a.c.close_path()
         return a
     shape().line(line, lw * 2)
-    shape().fill("#a9c6f0").clip()                       # sombra
+    shape().fill(pal[0]).clip()                       # sombra
     # cada bola se pinta de atrás adelante con su luz arriba a la derecha
     for x, y, R in sorted(blobs, key=lambda b: b[1]):
-        a.ell(x, y, R).fill("#b9d1f5")
-        a.ell(x + R * .07, y - R * .10, R * .93).fill("#dfebfd")
-        a.ell(x + R * .15, y - R * .20, R * .82).fill("#ffffff")
+        a.ell(x, y, R).fill(pal[1])
+        a.ell(x + R * .07, y - R * .10, R * .93).fill(pal[2])
+        a.ell(x + R * .15, y - R * .20, R * .82).fill(pal[3])
     a.rect(0, 0, w, h).grad(0, base - h * .12, 0, base + h * .1,
-                            (0, "#a9c6f0", 0), (1, "#a9c6f0", .9))
+                            (0, pal[0], 0), (1, pal[0], .9))
     a.unclip()
 
 
@@ -1295,49 +1307,84 @@ def clouds():
         save(a.image(), name + ".png")
 
 
+# nombre, degradado, cirros, nubes (paleta, contorno, opacidad)
+SKIES = (
+    ("tile", ((0, "#2f7fd6", 1), (.45, "#6bb6ee", 1), (.8, "#bfe6f7", 1),
+              (1, "#fff0d2", 1)), "#ffffff",
+     ("#a9c6f0", "#b9d1f5", "#dfebfd", "#ffffff"), "#c4ddf6", .55),
+    ("tile_sunset", ((0, "#46378f", 1), (.35, "#b3559a", 1),
+                     (.68, "#ff8f6b", 1), (.88, "#ffc977", 1),
+                     (1, "#ffe9b0", 1)), "#ffd2b0",
+     ("#c56a98", "#e58a94", "#ffb799", "#ffdcb0"), "#f0a09a", .6),
+    ("tile_night", ((0, "#090d2c", 1), (.45, "#182358", 1),
+                    (.8, "#333c7c", 1), (1, "#5b5593", 1)), "#7f8fd0",
+     ("#2c3670", "#364180", "#424f92", "#5562a6"), "#4a5698", .5),
+)
+
+
 def sky():
+    """Mismas nubes en los tres cielos: el juego funde uno sobre otro."""
     global SS
     keep, SS = SS, 1
     for ratio, w, h in (("4:3", 2048, 1640), ("16:9", 1920, 1080),
                         ("16:10", 1638, 1024), ("10:16", 900, 1440),
                         ("9:16", 1080, 1920)):
-        a = Art(w, h)
-        a.rect(0, 0, w, h).grad(0, 0, 0, h, (0, "#2f7fd6", 1),
-                                (.45, "#6bb6ee", 1), (.8, "#bfe6f7", 1),
-                                (1, "#fff0d2", 1))
-        # haces de luz desde arriba a la derecha
-        for t0, t1 in ((1.75, 1.83), (1.93, 2.06), (2.18, 2.24), (2.38, 2.5)):
-            L = 2 * max(w, h)
-            a.poly([(w * 1.02, -h * .08),
-                    (w * 1.02 + L * math.cos(t0), L * math.sin(t0)),
-                    (w * 1.02 + L * math.cos(t1), L * math.sin(t1))])\
-                .fill("#ffffff", .07)
-        # cirros planos
-        r = random.Random(w)
-        for _ in range(15):
-            x, y = r.uniform(-.1, 1) * w, r.uniform(.05, .78) * h
-            L, H = r.uniform(.12, .34) * w, r.uniform(.006, .014) * h
-            for i in range(3):
-                q = L * r.uniform(.4, 1)
-                a.ell(x + r.uniform(-.1, .4) * L + q / 2, y + i * H * .9,
-                      q / 2, H * .6, -.03).fill("#ffffff", .22)
-        # cúmulos lejanos en el horizonte
-        for i in range(7):
-            cw, ch = r.uniform(.2, .34) * w, r.uniform(.1, .16) * h
-            a.c.save()
-            a.c.translate(i / 6.5 * w - cw * .4, h * r.uniform(.70, .78) - ch)
-            a.c.push_group()
-            cloud_art(a, int(cw), int(ch), i + w, line="#c4ddf6", lw=1.5)
-            a.c.pop_group_to_source()
-            a.c.paint_with_alpha(.55)
-            a.c.restore()
-        p = os.path.join(OUT, ratio, "tile.jpg")
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        a.image().convert("RGB").save(p, quality=93, subsampling=0)
+        for name, stops, cirrus, pal, line, alpha in SKIES:
+            if name != "tile" and ratio not in ("4:3", "16:9"):
+                continue                 # el juego solo usa estos dos
+            a = Art(w, h)
+            a.rect(0, 0, w, h).grad(0, 0, 0, h, *stops)
+            if name == "tile":           # haces de luz
+                for t0, t1 in ((1.75, 1.83), (1.93, 2.06), (2.18, 2.24),
+                               (2.38, 2.5)):
+                    L = 2 * max(w, h)
+                    a.poly([(w * 1.02, -h * .08),
+                            (w * 1.02 + L * math.cos(t0), L * math.sin(t0)),
+                            (w * 1.02 + L * math.cos(t1), L * math.sin(t1))])\
+                        .fill("#ffffff", .07)
+            elif name == "tile_sunset":  # resplandor en el horizonte
+                for R, al in ((.6, .1), (.45, .12), (.3, .16)):
+                    a.ell(w * .9, h * .8, R * h).fill("#fff0a8", al)
+            else:
+                q = random.Random(77)
+                for _ in range(230):
+                    y = q.random() ** 1.4 * h * .8
+                    a.ell(q.uniform(0, w), y, q.choice((1.2, 1.6, 2.2, 3.2)))\
+                        .fill("#ffffff", q.uniform(.45, .95) * (1 - y / h))
+                x, y, R = w * .87, h * .3, h * .055
+                for k, al in ((2.4, .06), (1.7, .1)):
+                    a.ell(x, y, R * k).fill("#dfe6ff", al)
+                a.ell(x, y, R).fill("#f6f1d8")
+                for dx, dy, k in ((-.3, -.2, .24), (.25, .3, .18),
+                                  (.3, -.4, .12)):
+                    a.ell(x + dx * R, y + dy * R, k * R).fill("#ddd5b8")
+            r = random.Random(w)
+            for _ in range(15):          # cirros
+                x, y = r.uniform(-.1, 1) * w, r.uniform(.05, .78) * h
+                L, H = r.uniform(.12, .34) * w, r.uniform(.006, .014) * h
+                for i in range(3):
+                    q = L * r.uniform(.4, 1)
+                    a.ell(x + r.uniform(-.1, .4) * L + q / 2, y + i * H * .9,
+                          q / 2, H * .6, -.03).fill(cirrus, .22)
+            for i in range(7):           # cúmulos en el horizonte
+                cw, ch = r.uniform(.2, .34) * w, r.uniform(.1, .16) * h
+                a.c.save()
+                a.c.translate(i / 6.5 * w - cw * .4,
+                              h * r.uniform(.70, .78) - ch)
+                a.c.push_group()
+                cloud_art(a, int(cw), int(ch), i + w, line=line, lw=1.5,
+                          pal=pal)
+                a.c.pop_group_to_source()
+                a.c.paint_with_alpha(alpha)
+                a.c.restore()
+            p = os.path.join(OUT, ratio, name + ".jpg")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            a.image().convert("RGB").save(p, quality=92, subsampling=0)
     SS = keep
 
 
 CINK = "#3d4a7a"
+GLOW = False
 
 
 def tower(a, x, w, top, bottom, col, seed, cols, step, side=0, lit=.22,
@@ -1345,6 +1392,20 @@ def tower(a, x, w, top, bottom, col, seed, cols, step, side=0, lit=.22,
     """Rascacielos cel; side>0 añade la cara en sombra a la izquierda."""
     dark, light = mix(col, "#34407a", .38), mix(col, "#ffffff", .35)
     r = random.Random(seed)
+    if GLOW:
+        # Capa nocturna: solo ventanas encendidas. Borra lo que tapa detrás.
+        a.c.set_operator(cairo.OPERATOR_CLEAR)
+        a.rect(x - side - 5, top - 9, w + side + 10, bottom - top + 9)\
+            .fill("#000000")
+        a.c.set_operator(cairo.OPERATOR_OVER)
+        cw = (w - 22) / cols
+        for y in range(int(top + 26), int(bottom - step), step):
+            for i in range(cols):
+                if r.random() < .42:
+                    a.rect(x + 9 + i * cw, y, cw * (.62 if style == "grid"
+                                                    else .8), step * .5)\
+                        .fill(r.choice(("#ffe48a", "#ffd166", "#fff2bd")))
+        return
     if side:
         p = [(x - side, top + side * .45), (x, top), (x, bottom),
              (x - side, bottom)]
@@ -1380,33 +1441,48 @@ def tower(a, x, w, top, bottom, col, seed, cols, step, side=0, lit=.22,
 
 
 def antenna(a, x, y, h):
-    a.poly([(x, y), (x, y - h)], False).line(CINK, 6)
+    if not GLOW:
+        a.poly([(x, y), (x, y - h)], False).line(CINK, 6)
     a.ell(x, y - h, 6).fill(RED).line(CINK, 3)
 
 
 def city():
+    """Ciudad de fondo y, aparte, sus luces nocturnas."""
+    global GLOW
+    for GLOW, suffix in ((False, ""), (True, "-lights")):
+        city_pair(suffix)
+    GLOW = False
+
+
+def city_pair(suffix):
     a = Art(430, 1500)
     antenna(a, 214, 100, 58)
-    tower(a, 286, 136, 210, 1510, "#b9c3e6", 1, 5, 38, lit=.2)
-    a.rect(320, 168, 58, 42).fill("#9aa6d4").line(CINK, 4)
+    tower(a, 286, 136, 210, 1510, "#b9c3e6", 1, 5, 38, lit=.05)
+    if not GLOW:
+        a.rect(320, 168, 58, 42).fill("#9aa6d4").line(CINK, 4)
     tower(a, 150, 138, 108, 1510, "#d7c9dd", 2, 4, 44, side=34, style="band")
-    tower(a, 40, 92, 330, 1510, "#a9c9e2", 3, 3, 40, side=38, lit=.3)
-    a.poly([(40, 321), (132, 321), (132, 270)]).fill("#c9e2f2").line(CINK, 4)
-    save(a.image(), "left-city.png")
+    tower(a, 40, 92, 330, 1510, "#a9c9e2", 3, 3, 40, side=38, lit=.05)
+    if not GLOW:
+        a.poly([(40, 321), (132, 321), (132, 270)]).fill("#c9e2f2").line(CINK, 4)
+    save(a.image(), "left-city%s.png" % suffix)
 
     a = Art(453, 1200)
     antenna(a, 232, 130, 86)
-    a.poly([(188, 190), (206, 122), (258, 122), (276, 190)])\
-        .fill("#c8cdea").line(CINK, 4)
-    a.poly([(188, 190), (206, 122), (222, 122), (214, 190)]).fill("#8f9ccc")
-    a.poly([(188, 190), (206, 122), (258, 122), (276, 190)]).line(CINK, 4)
-    tower(a, 340, 106, 330, 1210, "#d9c3cf", 7, 4, 36, lit=.25)
+    if not GLOW:
+        a.poly([(188, 190), (206, 122), (258, 122), (276, 190)])\
+            .fill("#c8cdea").line(CINK, 4)
+        a.poly([(188, 190), (206, 122), (222, 122), (214, 190)])\
+            .fill("#8f9ccc")
+        a.poly([(188, 190), (206, 122), (258, 122), (276, 190)]).line(CINK, 4)
+    tower(a, 340, 106, 330, 1210, "#d9c3cf", 7, 4, 36, lit=.05)
     tower(a, 142, 180, 190, 1210, "#b4c4ea", 8, 5, 46, side=44, style="band")
-    tower(a, 48, 104, 440, 1210, "#c9d6ea", 9, 4, 38, side=40, lit=.3)
+    tower(a, 48, 104, 440, 1210, "#c9d6ea", 9, 4, 38, side=40, lit=.05)
     # depósito de agua
-    a.rect(74, 382, 54, 42, 5).fill("#c98f6b").line(CINK, 4)
-    a.poly([(68, 384), (101, 358), (134, 384)]).fill("#a5654f").line(CINK, 4)
-    save(a.image(), "right-city.png")
+    if not GLOW:
+        a.rect(74, 382, 54, 42, 5).fill("#c98f6b").line(CINK, 4)
+        a.poly([(68, 384), (101, 358), (134, 384)]).fill("#a5654f")\
+            .line(CINK, 4)
+    save(a.image(), "right-city%s.png" % suffix)
 
 
 ALL = (titles, menu_background, hud, hero, window, glass, room, borders, roofs, ground_floor, static_enemy,

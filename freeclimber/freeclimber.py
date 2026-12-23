@@ -21,9 +21,7 @@ from .engine import *
 from .config import *
 from .intro import Intro
 from .menu import Menu
-
-
-SELECTED_RESOLUTION = get_game_resolution()
+from .options import apply_screen_mode
 
 
 def set_ticker(ticker, resolution):
@@ -41,22 +39,12 @@ def set_ticker(ticker, resolution):
 def main():
 
     pygame.mixer.pre_init(44100, -16, 2, 3702)
-    effective_res = screen.init(SELECTED_RESOLUTION, fullscreen=FULLSCREEN,
-                                fullscreen_mode=FULLSCREEN_MODE,
-                                title="FreeClimber")
-    if effective_res and effective_res != tuple(SELECTED_RESOLUTION):
-        set_game_resolution(effective_res[0], effective_res[1])
+    apply_screen_mode()
     try:
         icon = pygame.transform.scale(pygame.image.load(os.path.join(LINUX_GAME_PATH, 'images', 'climber', 'female', 'miniclimber_10.png')).convert_alpha(), (32, 32))
         screen._window.set_icon(icon)
     except Exception:
         pass
-    if VOLUME:
-        try:
-            pygame.mixer.music.set_volume(VOLUME * 0.01)
-        except Exception:
-            formatExceptionInfo()
-
     set_ticker(director.ticker, FPS)
     menu = Menu()
     intro = Intro(next_scene=menu, previous_scene=None)

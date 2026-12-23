@@ -61,13 +61,7 @@ class Intro(Scene):
 
         screen.clear_color = (255, 255, 255, 255)
 
-        if VOLUME:
-            try:
-                pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'menuintro.ogg'))
-                pygame.mixer.music.play(-1)
-                pygame.mixer.music.set_volume(VOLUME * 0.01)
-            except Exception:
-                formatExceptionInfo()
+        play_music('menuintro.ogg', -1)
 
         self.logo = Logo()
         init_gamepad()

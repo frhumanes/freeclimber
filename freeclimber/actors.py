@@ -562,7 +562,7 @@ class Supertirititran(Entity):
 
 
 if __name__ == "__main__":
-    screen.init(SELECTED_RESOLUTION, fullscreen= FULLSCREEN, title="Actor's test")
+    screen.init(SELECTED_RESOLUTION, title="Actor's test")
     #director.visible_collision_nodes = True
     director.run(Test)
     print("ticks per sec", director.ticks/director.secs)

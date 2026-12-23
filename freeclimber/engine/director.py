@@ -103,12 +103,15 @@ class Screen:
         self.clear_color = (0, 0, 0, 255)
         self._window = None
         self._renderer = None
+        self._desktop = None
 
     def init(self, resolution, fullscreen=False, fullscreen_mode="fill",
              title=""):
         """Initialize the display via SDL2 Renderer.
 
-        Creates a ``pygame._sdl2.Window`` + ``Renderer``.
+        Creates a ``pygame._sdl2.Window`` + ``Renderer``.  Later calls
+        change the mode of the same window, so textures stay valid; scenes
+        must be entered again to lay out for the new resolution.
 
         Fullscreen modes:
         - ``"fill"``: adjusts game width to match monitor aspect ratio,
@@ -124,25 +127,32 @@ class Screen:
         os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "1")
 
         from pygame._sdl2.video import Window, Renderer
-        if fullscreen:
+        if self._desktop is None:
             info = pygame.display.Info()
-            desktop_w, desktop_h = info.current_w, info.current_h
-            self._window = Window(title, (desktop_w, desktop_h))
+            self._desktop = (info.current_w, info.current_h)
+        desktop_w, desktop_h = self._desktop
+
+        if fullscreen and fullscreen_mode == "fill":
+            # Adjust width to monitor aspect ratio, keep height
+            resolution = (int(resolution[1] * desktop_w / desktop_h),
+                          resolution[1])
+
+        if self._window is None:
+            self._window = Window(title, self._desktop if fullscreen
+                                  else resolution)
+            if fullscreen:
+                self._window.set_fullscreen(True)
+            self._renderer = Renderer(self._window)
+        elif fullscreen:
             self._window.set_fullscreen(True)
-            self._renderer = Renderer(self._window)
-
-            if fullscreen_mode == "fill":
-                # Adjust width to monitor aspect ratio, keep height
-                game_h = resolution[1]
-                game_w = int(game_h * desktop_w / desktop_h)
-                resolution = (game_w, game_h)
-
-            self._renderer.draw_color = (0, 0, 0, 255)
-            self._renderer.clear()
-            self._renderer.logical_size = resolution
         else:
-            self._window = Window(title, resolution)
-            self._renderer = Renderer(self._window)
+            self._window.set_windowed()
+            self._window.size = resolution
+            self._window.position = pygame.WINDOWPOS_CENTERED
+
+        self._renderer.draw_color = (0, 0, 0, 255)
+        self._renderer.clear()
+        self._renderer.logical_size = resolution
 
         # Wire into director
         director._renderer = self._renderer

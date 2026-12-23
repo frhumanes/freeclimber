@@ -24,15 +24,21 @@ freeclimber
 python -m freeclimber
 ```
 
-Al iniciar se muestra una configuracion por consola con valores autodetectados.
-Modos de video soportados: 4:3 (por defecto) y 16:9.
+El volumen, la dificultad, el numero de plantas, el modo de pantalla y el
+tamano se cambian en el menu OPCIONES y se recuerdan entre sesiones.
+Formatos soportados: 4:3 (por defecto) y 16:9. Si un modo de pantalla completa
+guardado no funciona en tu monitor, arranca con `freeclimber --window`.
 
 ## Flujo del juego
 
 Intro (logo) → Menu principal → Juego → Menu principal
 
-El menu permite empezar una partida o salir. Tras 40 segundos de
+El menu permite empezar una partida, cambiar las opciones o salir. Tras 40 segundos de
 inactividad se lanza un modo demo automatico.
+
+Se empieza a escalar por la manana y, segun se gana altura, atardece y se hace
+de noche mientras se van encendiendo las ventanas. El minimapa de la izquierda
+muestra el edificio completo, sus obstaculos y la posicion actual.
 
 ## Controles
 
@@ -45,6 +51,7 @@ inactividad se lanza un modo demo automatico.
 
 ```bash
 python -m freeclimber.tests.test_engine
+python -m freeclimber.tests.test_settings
 ```
 
 ## Creditos

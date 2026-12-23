@@ -13,6 +13,7 @@
 #       Foundation, Inc., 51 Franklin Street, Fifth floor, Boston,
 #       MA 02110-1301, USA.
 
+import json
 import os
 import sys
 import traceback
@@ -20,7 +21,7 @@ from time import time
 import pygame
 pygame.mixer.pre_init(44100, -16, 2, 3702)
 
-VERSION = '0.10.0'
+VERSION = '0.11.0'
 
 import gettext
 
@@ -52,17 +53,6 @@ FPS = 60.0
 CONTROLLER = 'keyboard'
 
 
-def _detect_aspect(w, h):
-    """Return the closest aspect ratio string for the given resolution."""
-    ratio = w / h
-    aspects = {
-        "4:3":  4 / 3,
-        "16:9": 16 / 9,
-    }
-    best = min(aspects, key=lambda k: abs(aspects[k] - ratio))
-    return best
-
-
 def _detect_detail(w, h, aspect):
     """Pick the best detail level that fits within the detected resolution."""
     for detail in ("high", "medium", "low"):
@@ -72,130 +62,110 @@ def _detect_detail(w, h, aspect):
     return "low"
 
 
-def _ask(prompt, default, validator=None):
-    """Ask a question on the console. Enter accepts default."""
-    try:
-        raw = input(prompt).strip()
-    except (EOFError, KeyboardInterrupt):
-        print()
-        raw = ""
-    if not raw:
-        return default
-    if validator:
-        result = validator(raw)
-        if result is not None:
-            return result
-        print("  Valor no valido, usando default: %s" % default)
-        return default
-    return raw
+def _settings_path():
+    """Per-user settings file (outside the package, it may be read-only)."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    elif sys.platform == "darwin":
+        base = os.path.expanduser("~/Library/Application Support")
+    else:
+        base = (os.environ.get("XDG_CONFIG_HOME")
+                or os.path.expanduser("~/.config"))
+    return os.path.join(base, "freeclimber", "settings.json")
 
 
-def _configure():
-    """Ask the user for settings via console, with sensible defaults."""
-    global ASPECT, DETAIL, FULLSCREEN, FULLSCREEN_MODE, VOLUME, DIFFICULTY, DIF, LEVELS
+class Settings:
+    """User preferences, kept between sessions.
 
-    def valid_bool(v):
-        if v.lower() in ("s", "si", "y", "yes", "1", "true"):
-            return True
-        if v.lower() in ("n", "no", "0", "false"):
-            return False
-        return None
+    Always read them through the shared ``settings`` instance: copying a
+    value to a module constant would miss later changes from the menu.
+    """
 
-    # Autodetect resolution
+    DIFFICULTIES = ("easy", "normal", "hard")
+    SCREENS = ("window", "fill", "bars")
+    MIN_LEVELS, MAX_LEVELS = 10, 100
+
+    def __init__(self, path=None):
+        self.path = path or _settings_path()
+        self.volume = 50
+        self.difficulty = "normal"
+        self.levels = 25
+        self.screen = "window"
+        self.size = None            # (w, h); None = best fit for the monitor
+        self.load()
+
+    @staticmethod
+    def sizes():
+        return [size for details in RESOLUTIONS.values()
+                for size in details.values()]
+
+    def load(self):
+        """Read the file, ignoring missing or invalid values one by one."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return
+        if not isinstance(data, dict):
+            return
+
+        def number(key, lo, hi):
+            v = data.get(key)
+            if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi:
+                setattr(self, key, v)
+        number("volume", 0, 100)
+        number("levels", self.MIN_LEVELS, self.MAX_LEVELS)
+        if data.get("difficulty") in self.DIFFICULTIES:
+            self.difficulty = data["difficulty"]
+        if data.get("screen") in self.SCREENS:
+            self.screen = data["screen"]
+        size = data.get("size")
+        if isinstance(size, list) and tuple(size) in self.sizes():
+            self.size = tuple(size)
+
+    def save(self):
+        data = {k: getattr(self, k) for k in
+                ("volume", "difficulty", "levels", "screen", "size")}
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, self.path)
+        except OSError:
+            formatExceptionInfo()
+
+    @property
+    def dif(self):
+        """Difficulty as a number: 1 (easy) to 3 (hard)."""
+        return self.DIFFICULTIES.index(self.difficulty) + 1
+
+    @property
+    def resolution(self):
+        if self.size is None:
+            self.size = _best_size()
+        return self.size
+
+    @property
+    def aspect(self):
+        for aspect, details in RESOLUTIONS.items():
+            if self.resolution in details.values():
+                return aspect
+        return "4:3"
+
+
+def _best_size():
+    """Largest 4:3 size that fits the monitor."""
     pygame.display.init()
     info = pygame.display.Info()
-    det_w, det_h = info.current_w, info.current_h
-    pygame.display.quit()
-
-    det_aspect = _detect_aspect(det_w, det_h)
-
-    print("\n=== FreeClimber - Configuracion ===")
-    print("  Pantalla detectada: %dx%d (%s)" % (det_w, det_h, det_aspect))
-
-    # Fullscreen first — determines resolution strategy
-    FULLSCREEN = _ask("  Pantalla completa? [s/N]: ", False, valid_bool)
-
-    FULLSCREEN_MODE = "fill"
-    if FULLSCREEN:
-        # In fullscreen, auto-select best resolution for 4:3
-        ASPECT = "4:3"
-        DETAIL = _detect_detail(det_w, det_h, ASPECT)
-        print("  Resolucion base: %dx%d (4:3 %s)" % (*RESOLUTIONS[ASPECT][DETAIL], DETAIL))
-
-        def valid_fsmode(v):
-            if v in ("1", "fill", "rellenar"):
-                return "fill"
-            if v in ("2", "bars", "barras"):
-                return "bars"
-            return None
-        print("  Modo fullscreen:")
-        print("    1) fill   - ajustar ancho al monitor (mas area visible)")
-        print("    2) bars   - mantener resolucion con franjas negras")
-        FULLSCREEN_MODE = _ask("  Modo [1/fill]: ", "fill", valid_fsmode)
-    else:
-        # Windowed — let user pick resolution
-        ASPECT = "4:3"
-        DETAIL = _detect_detail(det_w, det_h, ASPECT)
-        res = RESOLUTIONS[ASPECT][DETAIL]
-        ans = _ask("  Resolucion %dx%d? [S/n]: " % res, "s")
-        if ans.lower().startswith("n"):
-            aspects = list(RESOLUTIONS.keys())
-            print("  Relaciones de aspecto: %s" % ", ".join(aspects))
-            def valid_aspect(v):
-                return v if v in aspects else None
-            ASPECT = _ask("  Aspecto [%s]: " % ASPECT, ASPECT, valid_aspect)
-            details = list(RESOLUTIONS[ASPECT].keys())
-            print("  Detalles disponibles: %s" % ", ".join(details))
-            def valid_detail(v):
-                return v if v in details else None
-            DETAIL = _ask("  Detalle [%s]: " % DETAIL, DETAIL, valid_detail)
-
-    # Volume
-    def valid_volume(v):
-        try:
-            n = int(v)
-            if 0 <= n <= 100:
-                return n
-        except ValueError:
-            pass
-        return None
-    VOLUME = _ask("  Volumen 0-100 [50]: ", 50, valid_volume)
-
-    # Difficulty
-    diff_map = {"easy": 1, "normal": 2, "hard": 3}
-    def valid_diff(v):
-        return v if v in diff_map else None
-    DIFFICULTY = _ask("  Dificultad (easy/normal/hard) [normal]: ", "normal", valid_diff)
-    DIF = diff_map[DIFFICULTY]
-
-    # Levels
-    def valid_levels(v):
-        try:
-            n = int(v)
-            if 1 <= n <= 100:
-                return n
-        except ValueError:
-            pass
-        return None
-    LEVELS = _ask("  Niveles 1-100 [25]: ", 25, valid_levels)
-
-    res = RESOLUTIONS[ASPECT][DETAIL]
-    mode_str = "fullscreen %s" % FULLSCREEN_MODE if FULLSCREEN else "windowed"
-    print("  Configuracion lista: %dx%d %s\n" % (res[0], res[1], mode_str))
+    detail = _detect_detail(info.current_w, info.current_h, "4:3")
+    return RESOLUTIONS["4:3"][detail]
 
 
-# --- Run configuration on import ---
-_configure()
-
-
-def define_difficulty():
-    global DIF
-    if DIFFICULTY == 'hard':
-        DIF = 3
-    elif DIFFICULTY == 'normal':
-        DIF = 2
-    else:
-        DIF = 1
+settings = Settings()
+if "--window" in sys.argv:
+    # Way out if a saved fullscreen mode does not work on this monitor
+    settings.screen = "window"
 
 
 def debug(msg):
@@ -212,12 +182,12 @@ _game_resolution = None
 def get_game_resolution():
     global _game_resolution
     if _game_resolution is None:
-        w, h = RESOLUTIONS[ASPECT][DETAIL]
+        w, h = settings.resolution
         _game_resolution = [w, h]
     return _game_resolution
 
 def set_game_resolution(w, h):
-    """Update the shared resolution in place (used by fullscreen fill mode)."""
+    """Update the shared resolution in place (screen mode changes)."""
     res = get_game_resolution()
     res[0] = w
     res[1] = h
@@ -255,13 +225,40 @@ def available_controllers():
     return controllers
 
 
+_looping_music = None
+
+
+def play_music(file, loops=0):
+    """Play a music file. A looping file that is already on keeps playing."""
+    global _looping_music
+    try:
+        music = pygame.mixer.music
+        music.set_volume(settings.volume * 0.01)
+        if loops == -1 and file == _looping_music and music.get_busy():
+            return
+        music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, file))
+        music.play(loops)
+        _looping_music = file if loops == -1 else None
+    except Exception:
+        formatExceptionInfo()
+
+
+def fade_music(msecs):
+    global _looping_music
+    _looping_music = None
+    try:
+        pygame.mixer.music.fadeout(msecs)
+    except Exception:
+        formatExceptionInfo()
+
+
 def play_audio(file, f=1.0, d=None):
     if d is not None and d >= 0:
         f = f * (0.8 - d / (max(get_game_resolution()) * 2 // 3))
-    if VOLUME and f > 0:
+    if settings.volume and f > 0:
         try:
             fx = pygame.mixer.Sound(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, file))
-            fx.set_volume(VOLUME * 0.01 * f)
+            fx.set_volume(settings.volume * 0.01 * f)
             fx.play()
         except Exception:
             formatExceptionInfo()

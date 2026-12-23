@@ -68,6 +68,9 @@ class MetaWindow(Escalable):
         self.entities['glass']=Glass(x=self.x, y=self.y-0.5*self.height, escala=self.escala, theme=self.theme)
         self.entities['glass'].do(Hide())
         self.entities['room']=Room(x=self.x, y=self.y, escala=self.escala, theme=self.theme)
+        # Hour (day progress) at which the light goes on
+        self.lit = False
+        self.light_hour = choice((0.0, 2.0)) if not randint(0,6) else uniform(0.2, 0.95)
         if not randint(0,5):
             self.entities['item']=Plant(x=self.centerx, y=self.top+self.height*0.40, escala=self.escala/1.75, theme=self.theme)
         elif not randint(0,15):
@@ -108,11 +111,25 @@ class MetaWindow(Escalable):
         c = self.entities['glass'].y == self.entities['window'].y
         return c
 
-    def lights(self):
-        if randint(2):
-            self.entities['room'].do(ColorFade((150,150,150,255),2.0))
-        else:
-            self.entities['room'].do(ColorFade((255,255,175,255),1.0))
+    LIT_ROOM = (255,244,170)
+
+    def set_daylight(self, progress, dark_room):
+        """Light the room when its hour comes; dark rooms follow the day."""
+        room = self.entities['room']
+        lit = progress >= self.light_hour
+        if lit != self.lit:
+            self.lit = lit
+            room.abort_actions(ColorFade)
+            room.do(ColorFade(self.LIT_ROOM if lit else dark_room, 1.0))
+        elif not lit and not room.get_actions(ColorFade):
+            room.color = dark_room
+
+    def switch_light(self, progress):
+        """Somebody comes in or leaves: change the hour, not the color."""
+        if self.lit:
+            self.light_hour = progress + uniform(0.05, 0.3)
+        elif progress > 0.15:
+            self.light_hour = progress
 
     def isescalable(self):
         return not self.is_closed()
@@ -317,6 +334,8 @@ class LeftCity(Entity):
             self.shape.compile()
         escala = float(width)/self.width
         self.set(left=0, bottom=SELECTED_RESOLUTION[1]-bottom//2, scale=escala) # also set the drawing scale here
+        self.lights = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, 'left-city-lights.png'))
+        self.lights.set(x=self.x, y=self.y, scale=escala, alpha=0).place('city_lights')
 
 class RightCity(Entity):
 
@@ -329,6 +348,8 @@ class RightCity(Entity):
             self.shape.compile()
         escala = float(width)/self.width
         self.set(right=SELECTED_RESOLUTION[0], bottom=SELECTED_RESOLUTION[1]-bottom//2, scale=escala) # also set the drawing scale here
+        self.lights = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, 'right-city-lights.png'))
+        self.lights.set(x=self.x, y=self.y, scale=escala, alpha=0).place('city_lights')
 
 class LeftBottom(Entity):
 
@@ -625,7 +646,8 @@ class Stage:
         self.escenario = []
         self.dim = dim
         self.theme = theme
-        define_difficulty()
+        self.progress = 0.0
+        self.dark_room = (150,148,165)
         self.initialize()
 
         if self.escenario:
@@ -713,7 +735,7 @@ class Stage:
         #0 => reservado
         #self.escenario = [map((lambda x: 0), range(self.dim[1])),map((lambda x: 0), range(self.dim[1]))]
         self.escenario = []
-        dif = DIFFICULTY
+        dif = settings.difficulty
         if dif == "easy":
             r = self.dim[0]
             l = self.dim[0]
@@ -762,7 +784,7 @@ class Stage:
                     if j == self.dim[0]-1:
                         floor.append(9)
                     else:
-                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*(24//DIF)):
+                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*(24//settings.dif)):
                             floor.append(0)
                             no_mas_obstaculos = True
                         else:
@@ -771,7 +793,7 @@ class Stage:
                     if j == 0:
                         floor.append(4)
                     else:
-                        if not no_mas_obstaculos and 2 <= i <= self.dim[1]-4 and not randint(self.dim[1]*(12//DIF)):
+                        if not no_mas_obstaculos and 2 <= i <= self.dim[1]-4 and not randint(self.dim[1]*(12//settings.dif)):
                             floor.append(0)
                             no_mas_obstaculos = True
                         else:
@@ -785,7 +807,7 @@ class Stage:
                     if j == 0:
                         floor.append(4)
                     else:
-                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*(12//DIF)):
+                        if not no_mas_obstaculos and 3 <= i <= self.dim[1]-3 and not randint(self.dim[1]*(12//settings.dif)):
                             floor.append(0)
                             no_mas_obstaculos = True
                         else:
@@ -797,6 +819,14 @@ class Stage:
         #for p in self.escenario:
         #   print p
 
+    def set_daylight(self, progress, dark_room):
+        self.progress = progress
+        self.dark_room = dark_room
+        for p in self.escenario:
+            for e in p:
+                if isinstance(e, MetaWindow):
+                    e.set_daylight(progress, dark_room)
+
     def get_middle_level(self):
         return self.escenario[self.dim[0]//2][self.dim[1]//2].centery
 
@@ -804,19 +834,20 @@ class Stage:
         for p in self.escenario:
             for e in p:
                 if isinstance(e, MetaWindow) and (e.y > 0 and e.y < SELECTED_RESOLUTION[1]):
-                    if (e.x == x and not randint(0,250) or not randint(0,2700//DIF)): # random close window
+                    if (e.x == x and not randint(0,250) or not randint(0,2700//settings.dif)): # random close window
                         e.close_window(True)
-                    elif 'item' in e.entities and isinstance(e.entities['item'], Plant) and e.x == x and not randint(0,300//DIF):
+                    elif 'item' in e.entities and isinstance(e.entities['item'], Plant) and e.x == x and not randint(0,300//settings.dif):
                         e.entities['item'].activate()
                     if not randint(0,2000):
-                        e.lights()
+                        e.switch_light(self.progress)
+                        e.set_daylight(self.progress, self.dark_room)
 
 
 class Building(Scene):
 
     nfloors = 25
     theme = "testing"
-    if ASPECT.startswith('16'):
+    if settings.aspect.startswith('16'):
         columns = 10
     else:
         columns = 8
@@ -844,7 +875,7 @@ class Building(Scene):
         self.new_stabile("actors")
 
         ## Load the background.
-        e = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', Building.theme, ASPECT, 'tile.jpg'), hotspot=(0,0))
+        e = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', Building.theme, settings.aspect, 'tile.jpg'), hotspot=(0,0))
         e.set(x=0,y=0,scale=SELECTED_RESOLUTION[0]/float(e.width)).place("bg")
 
         ## Since the background image covers the whole screen, set

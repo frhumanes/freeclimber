@@ -6,6 +6,7 @@ import pygame
 from pygame.locals import *
 from .engine import *
 from .config import *
+from .options import Options, PadNavigation
 
 SELECTED_RESOLUTION = get_game_resolution()
 
@@ -39,18 +40,17 @@ class MenuAnimation(Entity):
         self.do(AlphaFade(255, 1.5))
 
 
-class Menu(Scene):
+class Menu(PadNavigation, Scene):
 
     def init(self, **kw):
         self._selected = 0
-        self._options = ["EMPEZAR", "SALIR"]
+        self._options = ["EMPEZAR", "OPCIONES", "SALIR"]
         self._idle_timer = None
         self._demo_timer = None
 
     def enter(self):
         # Cancel leftover demo timer from previous run
         self._cancel_demo_timer()
-        self._selected = 0
 
         self.new_layer("bg")
         self.new_stabile("animation")
@@ -58,16 +58,7 @@ class Menu(Scene):
 
         screen.clear_color = (255, 255, 255, 255)
 
-        # Music
-        if VOLUME:
-            try:
-                pygame.mixer.music.stop()
-                pygame.mixer.music.set_volume(VOLUME * 0.01)
-                pygame.mixer.music.load(
-                    os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'menuintro.ogg'))
-                pygame.mixer.music.play(-1)
-            except Exception:
-                formatExceptionInfo()
+        play_music('menuintro.ogg', -1)
 
         W, H = SELECTED_RESOLUTION
 
@@ -98,12 +89,12 @@ class Menu(Scene):
                         scale=title_scale, alpha=0).place("animation")
         self._title.do(AlphaFade(255, 3.0))
 
-        # Options inline: EMPEZAR    SALIR
+        # Options inline: EMPEZAR    OPCIONES    SALIR
         opt_size = W // 24
         self._opt_entities = []
         cy = int(H * 0.92)
-        gap = W // 4
-        positions = [W // 2 - gap // 2, W // 2 + gap // 2]
+        gap = int(W * 0.27)
+        positions = [W // 2 - gap, W // 2, W // 2 + gap]
         for i, label in enumerate(self._options):
             color = _COLOR_SELECTED if i == self._selected else _COLOR_IDLE
             font = GLFont((UI_FONT, opt_size), color, UI_INK)
@@ -168,11 +159,7 @@ class Menu(Scene):
         self._cancel_idle_timer()
         if self._selected == 0:
             play_audio('ok.ogg', 0.75)
-            if VOLUME:
-                try:
-                    pygame.mixer.music.fadeout(2500)
-                except Exception:
-                    formatExceptionInfo()
+            fade_music(2500)
             from .game import Game
             juego = Game(previous_scene=self)
             for te in self._opt_entities:
@@ -180,16 +167,15 @@ class Menu(Scene):
             self._title.do(AlphaFade(0, 1.5))
             self._bg.do(AlphaFade(0, 2.0)
                         + CallFunc(director.set_scene, juego))
+        elif self._selected == 1:
+            play_audio('ok.ogg', 0.75)
+            director.set_scene(Options(previous_scene=self))
         else:
             self._quit()
 
     def _quit(self):
         self._cancel_idle_timer()
-        if VOLUME:
-            try:
-                pygame.mixer.music.fadeout(1500)
-            except Exception:
-                formatExceptionInfo()
+        fade_music(1500)
         for te in self._opt_entities:
             te.do(AlphaFade(0, 1.0))
         self._title.do(AlphaFade(0, 1.0))
@@ -202,13 +188,9 @@ class Menu(Scene):
     def handle_keydown(self, ev):
         self._reset_idle_timer()
         if ev.key in (K_LEFT, K_a):
-            self._selected = (self._selected - 1) % len(self._options)
-            self._update_colors()
-            play_audio('cliki.ogg', 0.5)
+            self.navigate(-1, 0)
         elif ev.key in (K_RIGHT, K_d):
-            self._selected = (self._selected + 1) % len(self._options)
-            self._update_colors()
-            play_audio('cliki.ogg', 0.5)
+            self.navigate(1, 0)
         elif ev.key in (K_RETURN, K_SPACE):
             self._select()
         elif ev.key == K_ESCAPE:
@@ -221,5 +203,9 @@ class Menu(Scene):
         elif ev.button == 8:
             self._quit()
 
-    def handle_joyaxismotion(self, ev):
+    def navigate(self, dx, dy):
         self._reset_idle_timer()
+        if dx:
+            self._selected = (self._selected + dx) % len(self._options)
+            self._update_colors()
+            play_audio('cliki.ogg', 0.5)

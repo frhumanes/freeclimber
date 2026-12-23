@@ -96,7 +96,7 @@ class Cloud(Entity):
 class Sky(Scene):
 
     def init(self, theme="default"):
-        self.bg = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, ASPECT, 'tile.jpg'), hotspot=(0,0))
+        self.bg = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', theme, settings.aspect, 'tile.jpg'), hotspot=(0,0))
 
     def enter(self):
 
@@ -172,6 +172,9 @@ class Fireworks(RingEmitter):
 def activate_fireworks(parent, system, n = 1):
     if parent and isinstance(parent, Entity):
         parent.do(Delete())
+    # The resolution can change from the options menu
+    Fireworks.velocity = SELECTED_RESOLUTION[0]//10
+    Fireworks.radius = SELECTED_RESOLUTION[0]//16
     play_audio('silbido%s.ogg' % randint(0,1),0.75)
     for i in range(n):
         node = Entity()

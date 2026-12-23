@@ -10,6 +10,8 @@ from .config import *
 from .weather import *
 from .building import *
 from .actors import *
+from .daylight import Daylight
+from .minimap import MiniMap
 import threading
 
 SELECTED_RESOLUTION = get_game_resolution()
@@ -19,11 +21,6 @@ ENDMUSICEVENT = USEREVENT + 2
 class Game(Scene):
     init_gamepad()
     nfloors = 25
-    if ASPECT == '4:3' or ASPECT == "9:6" or ASPECT == "10:16":
-        columns = 8
-    else:
-        columns = 10
-
     ## Use the RadialCollisions engine, since all our sprites fit
     ## nicely inside a circle.
     collengine = RadialCollisions
@@ -60,10 +57,11 @@ class Game(Scene):
             self.msg.set_text("Cargando capas...")
             self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
 
-            self.new_static("bg")
+            self.new_stabile("bg")
 
             ## The actors layer contains the ship and bullets.
             self.new_layer("city")
+            self.new_layer("city_lights")
             self.new_layer("weather_b")
             self.new_layer("particles")
             self.new_layer("dummy")
@@ -85,8 +83,7 @@ class Game(Scene):
 
             self.msg.set_text("Cargando fondo...")
             self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
-            e = Entity(os.path.join(LINUX_GAME_PATH, 'images','stages', theme,  ASPECT, 'tile.jpg'), hotspot=(0,0))
-            e.set(x=0,y=0,scale=SELECTED_RESOLUTION[0]/float(e.width)).place("bg")
+            self.daylight = Daylight(self, theme)
             screen.clear_color = None
             debug("Capas creadas")
 
@@ -94,16 +91,9 @@ class Game(Scene):
             self.msgbg.place("load")
             self.msg.set_text("Cargando musica...")
             self.msg.set(centerx=SELECTED_RESOLUTION[0]//2, centery=SELECTED_RESOLUTION[1]//2).place("load")
-            if VOLUME:
-                try:
-                    pygame.mixer.music.stop()
-                    pygame.mixer.music.set_volume(VOLUME * 0.01)
-                    pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'juego0.ogg'))
-                    pygame.mixer.music.play()
-                    pygame.mixer.music.set_endevent(ENDMUSICEVENT)
-                    self.event_handler[ENDMUSICEVENT] = {"":getattr(self, "handle_endmusicevent")}
-                except Exception:
-                    formatExceptionInfo()
+            play_music('juego0.ogg')
+            pygame.mixer.music.set_endevent(ENDMUSICEVENT)
+            self.event_handler[ENDMUSICEVENT] = {"": self.handle_endmusicevent}
 
             debug("Musica cargada")
 
@@ -116,9 +106,11 @@ class Game(Scene):
                 Cloud(theme = theme)
                 Cloud(capa = "weather_f", theme = theme)
 
-            columns = Game.columns
-            levels = int(LEVELS)
+            columns = 10 if settings.aspect == '16:9' else 8
+            levels = settings.levels
             self.escenario = Stage((levels, columns), theme)
+
+            self.daylight.apply()
 
             debug("Escenario creado")
 
@@ -128,6 +120,8 @@ class Game(Scene):
             self.player = Climber(x = SELECTED_RESOLUTION[0]//2, y = SELECTED_RESOLUTION[1]//2, width = self.escenario.width_unit, height = self.escenario.height_unit, color_player = self.color_player)
             debug("Jugador creado")
             self.set_player()
+            self.minimap = MiniMap(self.escenario)
+            self.minimap.follow(self.player)
 
         elif self.i == 5:
             self.msg.set_text("Cargando menu...")
@@ -210,7 +204,7 @@ class Game(Scene):
         self.player.do(MoveDelta(0, -self.player.height, secs= 0.25))
         for e in self.get_layer("weather_f"):
             e.do(MoveDelta(0,-self.player.height, secs= 0.50))
-        for e in self.get_layer("city"):
+        for e in [*self.get_layer("city"), *self.get_layer("city_lights")]:
             e.do(MoveDelta(0,-self.player.height//16, secs= 0.50))
 
     def bajar(self):
@@ -218,7 +212,7 @@ class Game(Scene):
         self.player.do(MoveDelta(0, SELECTED_RESOLUTION[1]//2, secs= 0.50))
         for e in self.get_layer("weather_f"):
             e.do(MoveDelta(0,SELECTED_RESOLUTION[1]//2, secs= 0.50))
-        for e in self.get_layer("city"):
+        for e in [*self.get_layer("city"), *self.get_layer("city_lights")]:
             e.do(MoveDelta(0,SELECTED_RESOLUTION[1]//20, secs= 0.50))
 
     def collision_player_life1up(self, player, item):
@@ -283,12 +277,8 @@ class Game(Scene):
         if self.player.level >= self.escenario.dim[0]:
             self.player.move('winner')
             activate_fireworks(None,self.system,5)
-            if VOLUME:
-                try:
-                    pygame.mixer.music.fadeout(1500)
-                    pygame.mixer.music.set_endevent()
-                except Exception:
-                    formatExceptionInfo()
+            pygame.mixer.music.set_endevent()
+            fade_music(1500)
 
             play_audio('victoria.ogg')
 
@@ -299,12 +289,8 @@ class Game(Scene):
             scale = self.cd.scale
             self.cd.do(Repeat(Delay(0.4)+CenteredScale(scale*1.1, 0.5, (SELECTED_RESOLUTION[0]//2, SELECTED_RESOLUTION[1]*3//4))+CenteredScale(scale, 0.1, (SELECTED_RESOLUTION[0]//2, SELECTED_RESOLUTION[1]*3//4)), times=10)+CallFunc(self.exit_game))
         else:
-            if VOLUME:
-                try:
-                    pygame.mixer.music.fadeout(1500)
-                    pygame.mixer.music.set_endevent()
-                except Exception:
-                    formatExceptionInfo()
+            pygame.mixer.music.set_endevent()
+            fade_music(1500)
 
             play_audio('perdedor.ogg')
             self.player.levelboard.loser()
@@ -356,6 +342,9 @@ class Game(Scene):
         if self.is_paused():
             debug("Juego pausado")
             return 1
+
+        self.daylight.follow(self.player.level, self.escenario.dim[0])
+        self.minimap.follow(self.player)
 
         if self.demo_mode:
             debug("Decidiendo movimiento...")
@@ -451,21 +440,16 @@ class Game(Scene):
 
 
     def handle_endmusicevent(self, ev):
-        if VOLUME:
-            try:
-                if not pygame.mixer.music.get_busy():
-                    if self.paused:
-                        pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'pause.ogg'))
-                    elif self.player.level >= self.escenario.dim[0]*3//4:
-                        pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'juego3.ogg'))
-                    elif self.player.level >= self.escenario.dim[0]//2:
-                        pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'juego2.ogg'))
-                    else:
-                        pygame.mixer.music.load(os.path.join(LINUX_GAME_PATH, MUSIC_PATH, 'juego1.ogg'))
-                    pygame.mixer.music.set_volume(VOLUME * 0.01)
-                    pygame.mixer.music.play()
-            except Exception:
-                formatExceptionInfo()
+        if pygame.mixer.music.get_busy():
+            return
+        if self.paused:
+            play_music('pause.ogg')
+        elif self.player.level >= self.escenario.dim[0]*3//4:
+            play_music('juego3.ogg')
+        elif self.player.level >= self.escenario.dim[0]//2:
+            play_music('juego2.ogg')
+        else:
+            play_music('juego1.ogg')
 
     def ia(self):
         now = pygame.time.get_ticks()
@@ -483,7 +467,7 @@ def init_gamepad(dev = 0):
         j.init()
 
 def main():
-    screen.init(SELECTED_RESOLUTION, fullscreen= FULLSCREEN, title="Free Climber")
+    screen.init(SELECTED_RESOLUTION, title="Free Climber")
     juego = Game()
     #director.visible_collision_nodes = True
     director.run(juego)
